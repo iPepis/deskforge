@@ -6,6 +6,14 @@
 
 <p align="center">Design your own desk organizer in the browser and 3D print it. No supports needed.</p>
 
+<p align="center">
+  <a href="https://ipepis.github.io/deskforge/"><b>Open DeskForge</b></a>
+</p>
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/sgeo"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20Coffee&emoji=%E2%98%95&slug=sgeo&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff" alt="Buy me a Coffee" height="48"></a>
+</p>
+
 ---
 
 ## What it does
@@ -15,6 +23,16 @@
 - **Download and print.** You get an STL file that prints upright on any FDM printer, with no supports.
 
 Too big for your printer? DeskForge splits it into parts that fit your build plate automatically.
+
+## How to get it
+
+| Option | Best for | What to do |
+| --- | --- | --- |
+| **Use it online** | Most people | Open **[ipepis.github.io/deskforge](https://ipepis.github.io/deskforge/)** on a computer, tablet or phone. Nothing to install or sign up for. |
+| **Download and run it** | Using it on your own computer | Click **Code → Download ZIP** at the top of this page, unzip it and open `index.html` in your browser. The 3D preview needs an internet connection; the plan and the STL download work offline. |
+| **Make your own copy** | Changing the code or hosting your own version | Click **Fork**, then turn on GitHub Pages in your copy (see [Put it online](#put-it-online-with-github-pages)). Your copy must follow the [license](#license). |
+
+Your designs are saved in your own browser and never uploaded anywhere.
 
 ## Simple and Advanced
 
@@ -57,11 +75,14 @@ Use this to print a big organizer in pieces, or to wrap around a desk corner.
 | Supports | Off |
 | Brim | Off |
 
-## Run it yourself
+**Getting a brim you didn't ask for?** DeskForge files don't include one. OrcaSlicer and Bambu Studio set **Brim type** to **Auto** by default, which adds a brim to tall parts on its own. Set **Others → Brim type** to **No brim**.
 
-Download this repository and open `index.html` in your browser. That's it. Everything runs on your computer.
+## Put it online with GitHub Pages
 
-**Put it online for free with GitHub Pages:** go to **Settings → Pages**, set the source to **Deploy from a branch**, choose `main` and `/ (root)`, and press **Save**. Your site appears at `https://YOUR-USERNAME.github.io/deskforge/` after a minute or two.
+1. In the repository, go to **Settings → Pages**.
+2. Set the source to **Deploy from a branch**, choose `main` and `/ (root)`, and press **Save**.
+3. Leave **Custom domain** empty.
+4. After a minute or two, your site is at `https://ipepis.github.io/deskforge/`.
 
 ## For developers
 
@@ -90,3 +111,9 @@ DeskForge is free for personal, non-commercial use under the [PolyForm Noncommer
 - sell prints made from those files
 
 To ask, open an issue on this repository.
+
+## Support DeskForge
+
+If DeskForge saved you some time or filament, you can support it here:
+
+<a href="https://www.buymeacoffee.com/sgeo"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20Coffee&emoji=%E2%98%95&slug=sgeo&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff" alt="Buy me a Coffee" height="48"></a>

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Desk Organizer Generator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wght@400;600&family=Cookie&display=swap" rel="stylesheet">
 <style>
 /* Layout idea: a build plate with the part on it stays in view; numbered steps beside it read like a drawing sheet. */
 :root{
@@ -120,6 +120,17 @@ select:disabled{opacity:.5;cursor:not-allowed}
 .notes{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px;display:flex;flex-direction:column;gap:4px}
 .notes b{color:var(--ink);font-weight:600}
 [hidden]{display:none!important}
+/* Buy me a coffee: lives under the stats on wide screens, under the download button on phones */
+.bmcSlot{display:flex;justify-content:center;padding:4px 16px 12px}
+.bmcSlot:empty{display:none}
+#msg:empty{display:none}
+#bmcDesk{display:none}
+@media (min-width:900px){#bmcDesk{display:flex}}
+#bmc{display:flex;justify-content:center}
+.bmc-fallback{display:inline-flex;align-items:center;gap:8px;background:#FFDD00;color:#000;border:1px solid #000;border-radius:10px;
+  padding:6px 18px;font:400 26px/1.1 "Cookie",cursive;text-decoration:none;min-height:46px}
+.bmc-fallback:hover{box-shadow:0 2px 0 #000}
+.bmc-fallback span[aria-hidden]{font-size:22px}
 @media (min-width:900px){
   .top{padding:28px 24px 16px} h1{font-size:46px}
   .app{flex-direction:row-reverse;align-items:flex-start;gap:20px;padding:0 24px}
@@ -149,6 +160,12 @@ select:disabled{opacity:.5;cursor:not-allowed}
       <div><dt>Print time</dt><dd id="sTime"></dd></div>
       <div><dt>Parts</dt><dd id="sParts"></dd></div>
     </dl>
+    <div class="bmcSlot" id="bmcDesk">
+      <div id="bmc">
+        <script type="text/javascript" src="https://cdnjs.buymeacoffee.com/1.0.0/button.prod.min.js" data-name="bmc-button" data-slug="sgeo" data-color="#FFDD00" data-emoji="☕" data-font="Cookie" data-text="Buy me a Coffee" data-outline-color="#000000" data-font-color="#000000" data-coffee-color="#ffffff"></script>
+        <a class="bmc-fallback" href="https://www.buymeacoffee.com/sgeo" target="_blank" rel="noopener" hidden><span aria-hidden="true">☕</span>Buy me a Coffee</a>
+      </div>
+    </div>
   </div>
 
   <div class="controls">
@@ -250,6 +267,7 @@ select:disabled{opacity:.5;cursor:not-allowed}
       <ul class="parts" id="parts" hidden></ul>
       <button class="go" id="go" type="button">Download STL</button>
       <p class="msg" id="msg" role="status"></p>
+      <div class="bmcSlot" id="bmcMobile"></div>
       <ul class="notes" id="notes"></ul>
     </section>
   </div>
@@ -1428,7 +1446,7 @@ function renderStats(){
   renderParts(); renderView();
   const layer=fmt(state.nozzle/2);
   $('notes').innerHTML=[
-    `<b>No supports, no brim.</b> Print it upright, exactly as shown.`,
+    `<b>No supports, no brim.</b> Print it upright, exactly as shown. The file has no brim built in. If your slicer adds one anyway, its brim setting is on Auto: in OrcaSlicer or Bambu Studio set <b>Others → Brim type</b> to <b>No brim</b>.`,
     `<b>${layer} mm layers</b> with a ${state.nozzle} mm nozzle. Walls are ${fmt(wallT())} mm, which is ${state.lines} lines, so set at least ${state.lines} perimeters and the walls print solid.`,
     `Tallest wall is ${fmt(model.maxH)} mm. Time and filament are estimates; your slicer has the real numbers.`,
     n>1&&state.joints?`<b>Assembly:</b> stand the part with the T-shaped tabs on the desk and lower the next part onto it from above, so the tabs slide into the slots. If it binds, choose a looser connector fit, or check for elephant's foot on the first layer.`:null,
@@ -1556,6 +1574,7 @@ function notesText(){
     ...(anyPattern()?[`Wall pattern: ${PATTERNS[state.pattern].label.toLowerCase()} for the project`+(Object.keys(state.walls).length?`, ${Object.keys(state.walls).length} wall(s) set individually`:'')+`; holes ${fmt(holeSize())} mm across the flats (${fmt(holeSize()/Math.sqrt(3))} mm bridge)`]:[]),
     `Material: ${state.mat}, about ${Math.round(model.vol/1000*DENSITY[state.mat])} g`,
     'Supports: none. Brim: none. Print upright as exported.',
+    'The STL has no brim built in. If your slicer adds one, set Brim type to No brim (OrcaSlicer / Bambu Studio: Others > Brim type).',
     ...(n>1&&state.joints?['Assembly: stand the part with the T-shaped tabs on the desk and lower the next part onto it from above.']:[]),
     ...(endNotes().length?['','Tabs and pockets for parts you make later:',...endNotes().map(x=>'- '+x),'A new part fits when the facing wall has the same pocket length and the opposite connector.']:[]),'',
     'Compartments (wall height):',
@@ -1590,7 +1609,17 @@ async function download(only){
 }
 
 /* ---------- boot ---------- */
+function placeBmc(){
+  const box=$('bmc'); if(!box) return;
+  // the official script writes its button while the page loads; where it can't run, show the plain link
+  if(!box.querySelector('.bmc-btn')) box.querySelector('.bmc-fallback').hidden=false;
+  // a copy goes under the download button on every screen; the one under the 3D view shows on wide screens only
+  const copy=box.cloneNode(true); copy.removeAttribute('id');
+  copy.querySelectorAll('script').forEach(n=>n.remove());
+  $('bmcMobile').appendChild(copy);
+}
 function start(data){
+  placeBmc();
   let s=null;
   if(valid(data)) s=data; else{try{const j=JSON.parse(localStorage.getItem('desk-organizer-v1'));if(valid(j))s=j;}catch(_){}}
   if(s&&s.version===undefined) s.version=null; // saved before versions existed

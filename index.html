@@ -42,7 +42,12 @@ p{margin:0}
 .stage{position:relative;height:min(38vh,330px);min-height:210px;
   background:radial-gradient(120% 90% at 50% 20%,var(--panel),var(--paper))}
 .stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-.viewseg{position:absolute;left:10px;top:8px;z-index:2;background:var(--panel)}
+.viewTL{position:absolute;left:10px;top:8px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.viewseg{background:var(--panel)}
+.bigWarn{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;font:600 12.5px/1.2 var(--body);color:var(--ink);
+  background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--bad);border-radius:3px;padding:6px 10px 6px 8px;cursor:pointer;text-align:left}
+.bigWarn small{font:400 11.5px/1.2 var(--body);color:var(--muted)}
+.bigWarn:hover{border-color:var(--ink);border-left-color:var(--bad)}
 .viewseg button{padding:7px 10px;min-height:32px}
 .stage .hint{position:absolute;right:10px;top:8px;font:400 10px/1 var(--mono);color:var(--muted);pointer-events:none}
 .pill{position:absolute;left:10px;bottom:10px;right:10px;width:fit-content;max-width:calc(100% - 20px);
@@ -150,7 +155,10 @@ select:disabled{opacity:.5;cursor:not-allowed}
   <div class="viewcol">
     <section class="stage" aria-label="3D preview on the build plate">
       <canvas id="view"></canvas>
-      <div class="seg viewseg" id="viewSeg" hidden></div>
+      <div class="viewTL">
+        <button class="bigWarn" id="bigWarn" type="button" hidden><span>Object bigger than plate</span><small id="bigWarnHint"></small></button>
+        <div class="seg viewseg" id="viewSeg" hidden></div>
+      </div>
       <div class="hint" id="hint">drag to rotate · pinch or scroll to zoom</div>
       <div class="pill" id="fit" role="status"></div>
     </section>
@@ -719,23 +727,8 @@ function planParts(L, o) {
   const hasTabs = o.joints || Object.values(ends).includes('tab');
   const extra = hasTabs ? 6 : 0, M = 5;
   const userCuts = new Set(Object.keys(o.cuts || {}).filter(k => o.cuts[k]));
-  // automatic cuts along whole lines, only when a part is too big for the plate
-  let C = components(L, userCuts), cutSet = userCuts, auto = [], ok = true;
-  if (!compBoxes(L, C, C.eff, extra).every(b => fits(b, o.bw - M, o.bd - M))) {
-    let best = null;
-    for (const [w, d] of [[o.bw, o.bd], [o.bd, o.bw]]) {
-      const cg = groupSizes(L.cols, t, w - M - extra) , rg = groupSizes(L.rows, t, d - M - extra);
-      if (!cg || !rg) continue;
-      const add = [];
-      cg.slice(1).forEach(([i]) => { for (let r = 0; r < nr; r++) if (id(r, i - 1) && id(r, i)) add.push(`v,${r},${i}`); });
-      rg.slice(1).forEach(([j]) => { for (let c = 0; c < nc; c++) if (id(j - 1, c) && id(j, c)) add.push(`h,${j},${c}`); });
-      const set = new Set([...userCuts, ...add]), C2 = components(L, set);
-      const good = compBoxes(L, C2, C2.eff, extra).every(b => fits(b, o.bw - M, o.bd - M));
-      if (!best || (good && !best.good) || (good === best.good && C2.n < best.C.n)) best = { set, C: C2, add, good };
-    }
-    if (best) { cutSet = best.set; C = best.C; auto = best.add.filter(k => !userCuts.has(k)); ok = best.good; }
-    else ok = false;
-  }
+  // no automatic cuts: a design bigger than the plate stays whole until the user cuts it
+  let C = components(L, userCuts), auto = [], ok = true;
   const eff = C.eff, { dv, dh } = doubledLines(L, eff);
   const cutAt = k => eff.has(k);
   // fine grid: wall strips (split in two halves on lines that carry a cut) and pocket strips
@@ -867,7 +860,7 @@ function planParts(L, o) {
     if (C.n < 2 || l < 1e-6) { dx = 0; dy = 0; } else { dx = dx / l * gap * 1.4; dy = dy / l * gap * 1.4; }
     return { tris, grid: g, joints: P.joints, ax: 0, ay: 0, ex: dx, ey: dy, x0, x1, y0, y1, hz, vol: meshVolume(tris) };
   });
-  pieces.forEach(p => { if (!fits({ w: p.x1 - p.x0, d: p.y1 - p.y0 }, o.bw, o.bd)) ok = false; });
+  pieces.forEach(p => { p.fits = fits({ w: p.x1 - p.x0, d: p.y1 - p.y0 }, o.bw - 1, o.bd - 1); if (!p.fits) ok = false; });
   return { pieces, ok, W, D, comp: C.comp, eff: [...eff], ineff: C.ineff, auto, missing, endInfo };
 }
 if (typeof module !== 'undefined') Object.assign(module.exports, { HOLE, holeLimits, clampHole, fitBottom, PERF, PATTERNS, PATTERN_SIZES, planParts, raster, jointRects, jointSize, components, edgeCells });
@@ -1411,7 +1404,7 @@ function renderParts(){
     li.innerHTML=`<span class="num">${i+1}</span><span class="meta"><b>Part ${i+1}</b><span>${partSize(p)} · ${Math.round(p.vol/1000*DENSITY[state.mat])} g${p.joints?` · ${p.joints} connector${p.joints>1?'s':''}`:''}</span></span>`;
     const b=document.createElement('button'); b.type='button'; b.className='btn'; b.textContent='Download';
     b.setAttribute('aria-label',`Download part ${i+1} only`);
-    b.disabled=!model.ok; b.addEventListener('click',()=>download(i));
+    b.disabled=!p.fits; if(!p.fits) b.title='Bigger than the plate'; b.addEventListener('click',()=>download(i));
     li.appendChild(b); ul.appendChild(li);
   });
 }
@@ -1432,16 +1425,22 @@ function renderStats(){
   const pill=$('fit'),bed=`${state.bw} × ${state.bd} mm`;
   pill.className='pill';
   if(!n){pill.classList.add('bad');pill.innerHTML='<b>Nothing to print.</b> Paint at least one compartment on the plan.';}
-  else if(!model.ok){pill.classList.add('bad');pill.innerHTML=`<b>Too big for a ${bed} plate.</b> One column or row is larger than the plate. Make it smaller or pick a bigger plate.`;}
+  else if(!model.ok){
+    const big=model.pieces.filter(p=>!p.fits).length;
+    pill.classList.add('bad');
+    pill.innerHTML=n>1?`<b>${big} of ${n} parts ${big>1?'are':'is'} bigger than a ${bed} plate.</b> Cut ${big>1?'them':'it'} smaller, make the design smaller or pick a bigger plate.`
+      :`<b>Bigger than a ${bed} plate.</b> Cut it into parts, make it smaller or pick a bigger plate.`;
+  }
   else if(n>1){
-    const forced=model.plan.auto.length>0;
     const how=state.joints?'that slide together':'to glue together';
     if(model.plan.missing){pill.classList.add('warn');pill.innerHTML=`<b>${n} parts.</b> ${model.plan.missing} cut${model.plan.missing>1?'s are':' is'} next to pockets too small for a connector; glue ${model.plan.missing>1?'those':'that one'}.`;}
-    else if(forced){pill.classList.add('warn');pill.innerHTML=`<b>${n} parts ${how}.</b> Extra cuts (dotted) were added so each part fits a ${bed} plate.`;}
     else pill.innerHTML=`<b>${n} parts ${how}.</b> Each fits a ${bed} plate.`;
   }
   else pill.innerHTML=`<b>Fits</b> a ${bed} plate in one piece.`;
   $('go').disabled=!n||!model.ok;
+  // top-left notice in the 3D view; tapping it opens the split tools
+  $('bigWarn').hidden=!n||model.ok;
+  $('bigWarnHint').textContent=adv()?'Tap to cut it into parts':'Tap to switch to Advanced and cut it';
   $('go').textContent=n>1?`Download all ${n} parts`:'Download STL';
   renderParts(); renderView();
   const layer=fmt(state.nozzle/2);
@@ -1553,6 +1552,10 @@ function wire(){
   });
   $('wBottom').addEventListener('change',()=>{if(activeWall()){renderEditor();changed({chips:true});}});
   $('wallClear').addEventListener('click',()=>{const c=comp(state.sel);if(!c)return;wallsOf(c.id).forEach(k=>delete state.walls[k]);state.tpl=-1;renderEditor();changed({chips:true});});
+  $('bigWarn').addEventListener('click',()=>{
+    state.version='advanced'; state.mode='cut'; state.tool='cut'; renderAll();
+    $('plan').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});
+  });
   $('clearSplit').addEventListener('click',()=>{state.cuts={};state.ends={};state.tpl=-1;changed({chips:true});});
   const retheme=()=>update3D();
   new MutationObserver(retheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});

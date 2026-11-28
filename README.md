@@ -22,7 +22,7 @@
 - **Size it to your stuff.** Type in the inside size of each pocket in millimetres.
 - **Download and print.** You get an STL file that prints upright on any FDM printer, with no supports.
 
-Too big for your printer? DeskForge splits it into parts that fit your build plate automatically.
+Too big for your printer? DeskForge tells you, and you can cut it into parts that slide together (Advanced).
 
 ## How to get it
 

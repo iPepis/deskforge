@@ -442,23 +442,8 @@ function planParts(L, o) {
   const hasTabs = o.joints || Object.values(ends).includes('tab');
   const extra = hasTabs ? 6 : 0, M = 5;
   const userCuts = new Set(Object.keys(o.cuts || {}).filter(k => o.cuts[k]));
-  // automatic cuts along whole lines, only when a part is too big for the plate
-  let C = components(L, userCuts), cutSet = userCuts, auto = [], ok = true;
-  if (!compBoxes(L, C, C.eff, extra).every(b => fits(b, o.bw - M, o.bd - M))) {
-    let best = null;
-    for (const [w, d] of [[o.bw, o.bd], [o.bd, o.bw]]) {
-      const cg = groupSizes(L.cols, t, w - M - extra) , rg = groupSizes(L.rows, t, d - M - extra);
-      if (!cg || !rg) continue;
-      const add = [];
-      cg.slice(1).forEach(([i]) => { for (let r = 0; r < nr; r++) if (id(r, i - 1) && id(r, i)) add.push(`v,${r},${i}`); });
-      rg.slice(1).forEach(([j]) => { for (let c = 0; c < nc; c++) if (id(j - 1, c) && id(j, c)) add.push(`h,${j},${c}`); });
-      const set = new Set([...userCuts, ...add]), C2 = components(L, set);
-      const good = compBoxes(L, C2, C2.eff, extra).every(b => fits(b, o.bw - M, o.bd - M));
-      if (!best || (good && !best.good) || (good === best.good && C2.n < best.C.n)) best = { set, C: C2, add, good };
-    }
-    if (best) { cutSet = best.set; C = best.C; auto = best.add.filter(k => !userCuts.has(k)); ok = best.good; }
-    else ok = false;
-  }
+  // no automatic cuts: a design bigger than the plate stays whole until the user cuts it
+  let C = components(L, userCuts), auto = [], ok = true;
   const eff = C.eff, { dv, dh } = doubledLines(L, eff);
   const cutAt = k => eff.has(k);
   // fine grid: wall strips (split in two halves on lines that carry a cut) and pocket strips
@@ -590,7 +575,7 @@ function planParts(L, o) {
     if (C.n < 2 || l < 1e-6) { dx = 0; dy = 0; } else { dx = dx / l * gap * 1.4; dy = dy / l * gap * 1.4; }
     return { tris, grid: g, joints: P.joints, ax: 0, ay: 0, ex: dx, ey: dy, x0, x1, y0, y1, hz, vol: meshVolume(tris) };
   });
-  pieces.forEach(p => { if (!fits({ w: p.x1 - p.x0, d: p.y1 - p.y0 }, o.bw, o.bd)) ok = false; });
+  pieces.forEach(p => { p.fits = fits({ w: p.x1 - p.x0, d: p.y1 - p.y0 }, o.bw - 1, o.bd - 1); if (!p.fits) ok = false; });
   return { pieces, ok, W, D, comp: C.comp, eff: [...eff], ineff: C.ineff, auto, missing, endInfo };
 }
 if (typeof module !== 'undefined') Object.assign(module.exports, { HOLE, holeLimits, clampHole, fitBottom, PERF, PATTERNS, PATTERN_SIZES, planParts, raster, jointRects, jointSize, components, edgeCells });

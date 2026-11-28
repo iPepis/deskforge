@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk Organizer Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a build plate with the part on it stays in view; numbered steps beside it read like a drawing sheet. */
+:root{
+  --paper:#e6e9e4; --panel:#f5f6f2; --ink:#16201e; --muted:#586661; --line:#c0c9c3; --plate:#cfd6d0;
+  --accent:#d9481a; --accent-ink:#ffffff; --ok:#1f7a55; --warn:#9a6a00; --bad:#b3261e;
+  --display:"Saira Condensed","Arial Narrow",sans-serif;
+  --body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Martian Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --paper:#131919; --panel:#1b2323; --ink:#e4ebe7; --muted:#8c9d97; --line:#34413e; --plate:#253030;
+    --accent:#ff6a2b; --accent-ink:#1a0d06; --ok:#5fc79a; --warn:#e3b341; --bad:#ff8a80;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --paper:#131919; --panel:#1b2323; --ink:#e4ebe7; --muted:#8c9d97; --line:#34413e; --plate:#253030;
+  --accent:#ff6a2b; --accent-ink:#1a0d06; --ok:#5fc79a; --warn:#e3b341; --bad:#ff8a80;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:400 15px/1.45 var(--body);-webkit-text-size-adjust:100%}
+h1,h2{font-family:var(--display);text-transform:uppercase;margin:0;text-wrap:balance}
+h1{font-size:34px;line-height:.95;font-weight:700;letter-spacing:.01em}
+h2{font-size:21px;font-weight:700;letter-spacing:.04em;display:flex;align-items:center;gap:10px}
+h2 .n{font:600 11px/1 var(--mono);color:var(--accent-ink);background:var(--accent);padding:5px 6px;border-radius:2px}
+p{margin:0}
+.top{padding:18px 16px 12px;display:flex;flex-direction:column;gap:6px;max-width:1280px;margin:0 auto}
+.top p{color:var(--muted);max-width:60ch}
+.app{display:flex;flex-direction:column;max-width:1280px;margin:0 auto}
+.viewcol{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line)}
+.stage{position:relative;height:min(38vh,330px);min-height:210px;
+  background:radial-gradient(120% 90% at 50% 20%,var(--panel),var(--paper))}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.viewseg{position:absolute;left:10px;top:8px;z-index:2;background:var(--panel)}
+.viewseg button{padding:7px 10px;min-height:32px}
+.stage .hint{position:absolute;right:10px;top:8px;font:400 10px/1 var(--mono);color:var(--muted);pointer-events:none}
+.pill{position:absolute;left:10px;bottom:10px;right:10px;width:fit-content;max-width:calc(100% - 20px);
+  font:500 12.5px/1.3 var(--body);padding:6px 10px 6px 8px;border-radius:3px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--ok)}
+.pill.warn{border-left-color:var(--warn)} .pill.bad{border-left-color:var(--bad)}
+.pill b{font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,auto);gap:4px 14px;padding:8px 16px;justify-content:space-between}
+.stats div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.stats dt,.lab{font:400 10px/1.2 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.stats dd{margin:0;font:600 12px/1.25 var(--mono);font-variant-numeric:tabular-nums}
+dl{margin:0}
+.controls{display:flex;flex-direction:column;gap:12px;padding:14px 16px 40px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.help{color:var(--muted);font-size:13.5px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:500 13.5px/1.1 var(--body);color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:3px;padding:9px 11px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;min-height:38px}
+.chip:hover{border-color:var(--ink)}
+.chip[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--paper)}
+.chip .sw{width:14px;height:14px;border-radius:2px;flex:none}
+.chip .sw.none{border:1.5px dashed var(--muted)}
+.chip small{font:400 10.5px/1 var(--mono);color:var(--muted)}
+.chip.add{border-style:dashed;color:var(--muted)}
+button:focus-visible,input:focus-visible,select:focus-visible,svg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.editor{display:grid;grid-template-columns:1fr auto;gap:10px 12px;align-items:end;border-top:1px dashed var(--line);padding-top:12px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+input[type=text],input[type=number],select{font:500 15px/1.2 var(--body);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:3px;padding:9px 10px;width:100%;min-width:0}
+input[type=number]{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0;height:28px}
+.hrow{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center}
+.hrow output{font:600 13px/1 var(--mono)}
+.btn{font:500 13.5px/1 var(--body);color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:3px;padding:10px 12px;cursor:pointer;min-height:38px}
+.btn:hover{border-color:var(--ink)} .btn:disabled{opacity:.4;cursor:not-allowed}
+.plan{width:100%;height:auto;display:block;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.plan text{font-family:var(--mono);fill:var(--muted)}
+.plan .hl{fill:var(--ink);font-weight:600}
+.steppers{display:flex;flex-wrap:wrap;gap:10px 22px}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper .btn{width:38px;padding:0;font:600 17px/1 var(--mono)}
+.stepper output{font:600 13px/1 var(--mono);min-width:1.4em;text-align:center}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:8px}
+.cells label{display:flex;flex-direction:column;gap:4px}
+.seg{display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.seg button{flex:1;font:500 12px/1.15 var(--mono);color:var(--ink);background:transparent;border:0;border-left:1px solid var(--line);padding:10px 4px;cursor:pointer;min-height:38px}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.swatches button{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);cursor:pointer;padding:0}
+.swatches button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+.go{font:700 22px/1 var(--display);letter-spacing:.05em;text-transform:uppercase;color:var(--accent-ink);background:var(--accent);border:0;border-radius:3px;padding:16px;cursor:pointer;width:100%}
+.go:disabled{opacity:.45;cursor:not-allowed}
+.msg{font-size:13.5px;min-height:1.4em}
+.parts{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.parts li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:3px;padding:8px 8px 8px 10px;background:var(--paper)}
+.parts .num{font:700 18px/1 var(--display);width:30px;height:30px;display:grid;place-items:center;border-radius:2px;background:var(--ink);color:var(--panel)}
+.parts .meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.parts .meta span{font:400 11px/1.3 var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.splitTools .seg button{font-size:12.5px}
+.splitFoot{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.warnTxt{color:var(--warn)}
+.patRows{display:flex;flex-direction:column;gap:8px}
+.patRow{display:grid;grid-template-columns:minmax(120px,40%) 1fr;gap:8px;align-items:center}
+.opt{font:500 13.5px/1.1 var(--body);color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:3px;padding:9px 10px;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:40px;text-align:left}
+.opt::before{content:"";width:12px;height:12px;border-radius:50%;border:1.5px solid var(--muted);flex:none;box-sizing:border-box}
+.opt[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--paper)}
+.opt[aria-pressed="true"]::before{border:4px solid var(--accent)}
+.opt:hover{border-color:var(--ink)}
+select{appearance:none;-webkit-appearance:none;padding-right:34px;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 17px) 52%,calc(100% - 12px) 52%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+select:disabled{opacity:.5;cursor:not-allowed}
+.versionRow{display:flex;flex-direction:column;gap:6px}
+.wallPick{display:flex;flex-direction:column;gap:8px;border-left:3px solid var(--accent);padding:4px 0 4px 12px;margin-top:4px}
+.wallPick .btn{align-self:flex-start}
+.notes{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px;display:flex;flex-direction:column;gap:4px}
+.notes b{color:var(--ink);font-weight:600}
+[hidden]{display:none!important}
+@media (min-width:900px){
+  .top{padding:28px 24px 16px} h1{font-size:46px}
+  .app{flex-direction:row-reverse;align-items:flex-start;gap:20px;padding:0 24px}
+  .viewcol{flex:1;top:16px;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel)}
+  .stage{height:min(66vh,640px)}
+  .stats{padding:12px 16px;border-top:1px solid var(--line)} .stats dd{font-size:13px}
+  .controls{width:440px;flex:none;padding:0 0 60px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Desk Organizer Generator</h1>
+  <p>Paint the compartments you want, size them in millimetres, and download an STL that prints flat on the bed with no supports.</p>
+</header>
+<main class="app">
+  <div class="viewcol">
+    <section class="stage" aria-label="3D preview on the build plate">
+      <canvas id="view"></canvas>
+      <div class="seg viewseg" id="viewSeg" hidden></div>
+      <div class="hint" id="hint">drag to rotate · pinch or scroll to zoom</div>
+      <div class="pill" id="fit" role="status"></div>
+    </section>
+    <dl class="stats">
+      <div><dt>Size</dt><dd id="sSize"></dd></div>
+      <div><dt>Filament</dt><dd id="sFil"></dd></div>
+      <div><dt>Print time</dt><dd id="sTime"></dd></div>
+      <div><dt>Parts</dt><dd id="sParts"></dd></div>
+    </dl>
+  </div>
+
+  <div class="controls">
+    <section class="panel">
+      <h2><span class="n">1</span>Pick a starting layout</h2>
+      <div class="versionRow">
+        <span class="lab">Version</span>
+        <div class="seg" id="versionSeg"></div>
+        <p class="help" id="versionHelp"></p>
+      </div>
+      <div class="chips" id="templates"></div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="n">2</span>Design and split</h2>
+      <div class="seg" id="modeSeg"></div>
+      <div id="splitTools" class="splitTools" hidden>
+        <div class="seg" id="toolSeg"></div>
+      </div>
+      <p class="help" id="planHelp"></p>
+      <div class="chips" id="brushes"></div>
+      <svg class="plan" id="plan" role="img" aria-label="Top-down plan of the organizer" tabindex="0"></svg>
+      <div class="editor" id="editor">
+        <label class="field"><span class="lab">Name</span><input type="text" id="cName" maxlength="24" autocomplete="off"></label>
+        <button class="btn" id="cDel" type="button">Delete</button>
+        <div class="hrow">
+          <label class="lab" for="cH">Wall height</label><output id="cHout" for="cH"></output>
+          <input type="range" id="cH" min="10" max="150" step="5" style="grid-column:1/-1">
+        </div>
+        <div class="field" id="cPatField" style="grid-column:1/-1"><span class="lab">Wall pattern for this box</span>
+          <div class="patRows" role="radiogroup" aria-label="Wall pattern for this box">
+            <div class="patRow"><button class="opt" id="cPatProj" type="button">Project</button>
+              <select id="cPatProjSel" aria-label="Pattern for the whole project"></select></div>
+            <div class="patRow"><button class="opt" id="cPatOwn" type="button">This box only</button>
+              <select id="cPatOwnSel" aria-label="Pattern for the walls you tap"></select></div>
+          </div>
+          <div class="wallPick" id="wallPick" hidden>
+            <div class="hrow">
+              <label class="lab" for="wBottom">Holes start above the floor</label><output id="wBottomOut" for="wBottom"></output>
+              <input type="range" id="wBottom" min="2" max="80" step="1" style="grid-column:1/-1">
+            </div>
+            <p class="help" id="wallHelp"></p>
+            <p class="msg" id="wallStatus" role="status"></p>
+            <button class="btn" id="wallClear" type="button">Set this box's walls back to the project pattern</button>
+          </div>
+        </div>
+      </div>
+      <div class="splitFoot" id="splitFoot">
+        <p class="msg" id="splitStatus" role="status"></p>
+        <button class="btn" id="clearSplit" type="button">Remove all cuts and connectors</button>
+      </div>
+      <div class="steppers">
+        <div class="stepper"><span class="lab">Columns</span><button class="btn" id="colMinus" type="button" aria-label="Remove a column">−</button><output id="colN"></output><button class="btn" id="colPlus" type="button" aria-label="Add a column">+</button></div>
+        <div class="stepper"><span class="lab">Rows</span><button class="btn" id="rowMinus" type="button" aria-label="Remove a row">−</button><output id="rowN"></output><button class="btn" id="rowPlus" type="button" aria-label="Add a row">+</button></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="n">3</span>Set the sizes</h2>
+      <div class="two">
+        <label class="field"><span class="lab">Overall width, mm</span><input type="number" id="totW" inputmode="decimal" step="1" min="10"></label>
+        <label class="field"><span class="lab">Overall depth, mm</span><input type="number" id="totD" inputmode="decimal" step="1" min="10"></label>
+      </div>
+      <p class="help">Or set the inside of each pocket, so the things you own fit. A sticky-note pad needs 78 mm; a phone slot about 14 mm.</p>
+      <div class="field"><span class="lab">Inside width of each column, left to right</span><div class="cells" id="colIn"></div></div>
+      <div class="field"><span class="lab">Inside depth of each row, back to front</span><div class="cells" id="rowIn"></div></div>
+    </section>
+
+    <section class="panel" id="panelPattern">
+      <h2><span class="n">4</span>Wall pattern</h2>
+      <label class="field"><span class="lab">Pattern for every box</span><select id="pat"></select></label>
+      <div class="field" id="patSizeField"><span class="lab">Hole size, across the flats</span><div class="seg" id="patSize"></div></div>
+      <p class="help" id="patHelp"></p>
+    </section>
+
+    <section class="panel">
+      <h2><span class="n">5</span>Match your printer</h2>
+      <label class="field"><span class="lab">Build plate</span>
+        <select id="bed"></select></label>
+      <div class="two" id="bedCustom" hidden>
+        <label class="field"><span class="lab">Plate width, mm</span><input type="number" id="bedW" inputmode="decimal" min="80" max="1000"></label>
+        <label class="field"><span class="lab">Plate depth, mm</span><input type="number" id="bedD" inputmode="decimal" min="80" max="1000"></label>
+      </div>
+      <div class="field"><span class="lab">Nozzle</span><div class="seg" id="nozzle"></div></div>
+      <div class="field"><span class="lab">Wall thickness</span><div class="seg" id="lines"></div></div>
+      <div class="field"><span class="lab">Floor thickness</span><div class="seg" id="floor"></div></div>
+      <div class="field" id="jointsField"><span class="lab">Connectors between parts</span><div class="seg" id="joints"></div></div>
+      <div class="field" id="clearField"><span class="lab">Connector fit</span><div class="seg" id="clear"></div></div>
+      <div class="field"><span class="lab">Material</span><div class="seg" id="mat"></div></div>
+      <div class="field"><span class="lab">Preview colour</span><div class="swatches" id="fil"></div></div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="n">6</span>Download and print</h2>
+      <ul class="parts" id="parts" hidden></ul>
+      <button class="go" id="go" type="button">Download STL</button>
+      <p class="msg" id="msg" role="status"></p>
+      <ul class="notes" id="notes"></ul>
+    </section>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/*GEN*/
+</script>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const COMP_COLORS=['#e8501a','#2f8f83','#c79a1e','#5b6fd6','#b0478f','#6a9a2e','#3d9bd1','#8a6f5a'];
+const FILAMENTS=[['Orange','#f0601f'],['Graphite','#474d52'],['White','#e8e8e2'],['Sage','#8fa58a'],['Blue','#2f6fb5'],['Yellow','#e6ba2a']];
+const BEDS=[[180,180],[220,220],[250,210],[256,256],[300,300],[350,350]];
+const DENSITY={PLA:1.24,PETG:1.27,ABS:1.05};
+const FLOW={0.4:6,0.6:12,0.8:18}; // mm3/s averaged over a whole print
+const BED_MARGIN=5, MAXC=8, MAXR=6;
+
+const TEMPLATES=[
+  {name:'Everyday',cols:[60,78,50],rows:[78,36],cells:[[1,2,3],[4,4,4]],
+   comps:[['Pens',95],['Sticky notes',30],['Scissors and ruler',60],['Clips and coins',18]]},
+  {name:'Phone dock',cols:[84,56],rows:[50,14,34],cells:[[1,2],[3,2],[4,4]],
+   comps:[['Cables',45],['Pens',90],['Phone slot',40],['Small things',15]]},
+  {name:'Drawer tray',cols:[70,70,70],rows:[50,50,40],cells:[[1,2,1],[2,1,2],[3,3,3]],
+   comps:[['Tray A',28],['Tray B',28],['Pencils',28]]},
+  {name:'Corner, 2 parts',cols:[70,70,62],rows:[60,60,60],cells:[[1,0,0],[2,0,0],[3,3,4]],cuts:{'h,2,0':true},ends:{'v,2,3':'pocket'},
+   comps:[['Pens',95],['Notes',40],['Long tray',40],['Cup',70]]}
+];
+function fromTemplate(i){
+  const T=TEMPLATES[i];
+  return {cols:T.cols.slice(),rows:T.rows.slice(),cells:T.cells.map(r=>r.slice()),
+    comps:T.comps.map((c,k)=>({id:k+1,name:c[0],h:c[1],k,pattern:'inherit'})),sel:1,tpl:i,
+    cuts:Object.assign({},T.cuts||{}),ends:Object.assign({},T.ends||{})};
+}
+let state=Object.assign({bw:220,bd:220,nozzle:0.4,lines:3,floor:1,mat:'PLA',fil:0,joints:true,clear:0.2,mode:'paint',tool:'cut',view:'apart',pattern:'none',patSize:'m',version:'simple',walls:{},wallPick:false,wallBrush:{pattern:'hex',bottom:5}},fromTemplate(0));
+let model={pieces:[],whole:null,ok:true,vol:0,maxH:0,plan:null};
+const GAP=14;
+
+const wallT=()=>Math.round(state.nozzle*1.125*state.lines*100)/100;
+const fmt=x=>String(Math.round(x*10)/10);
+const sum=a=>a.reduce((s,v)=>s+v,0);
+const comp=id=>state.comps.find(c=>c.id===id);
+const totalW=()=>sum(state.cols)+(state.cols.length+1)*wallT();
+const totalD=()=>sum(state.rows)+(state.rows.length+1)*wallT();
+
+/* ---------- model ---------- */
+// pattern helpers: a box either follows the project setting or has its own
+const adv=()=>state.version==='advanced';
+const isSplit=()=>adv()&&state.mode==='cut';
+// Simple version: no cuts, no outside connectors, no wall patterns (they stay saved for Advanced)
+const boxPattern=c=>adv()?state.pattern:'none';
+const picking=()=>adv()&&state.wallPick&&!isSplit()&&!!comp(state.sel);
+// walls of a box that face another box, empty space or the outside
+function boxEdges(id){
+  const out=[],nr=state.rows.length,nc=state.cols.length,at=(r,c)=>r>=0&&r<nr&&c>=0&&c<nc?state.cells[r][c]:0;
+  for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){
+    if(state.cells[r][c]!==id) continue;
+    if(at(r,c-1)!==id) out.push(`v,${r},${c}`); if(at(r,c+1)!==id) out.push(`v,${r},${c+1}`);
+    if(at(r-1,c)!==id) out.push(`h,${r},${c}`); if(at(r+1,c)!==id) out.push(`h,${r+1},${c}`);
+  }
+  return out;
+}
+const wallsOf=id=>boxEdges(id).filter(k=>state.walls[k]);
+const patOpts=()=>({size:PATTERN_SIZES[state.patSize],web:Math.max(2.4,5*state.nozzle)});
+const anyPattern=()=>adv()&&(state.pattern!=='none'||Object.values(state.walls).some(w=>w.pattern!=='none'));
+function compute(){
+  const t=wallT(),f=state.floor,h={};
+  state.comps.forEach(c=>h[c.id]=Math.max(c.h,f+2));
+  const pat={}; state.comps.forEach(c=>pat[c.id]=boxPattern(c));
+  const L={cols:state.cols,rows:state.rows,cells:state.cells,h,t,f,pat,patOpts:patOpts(),walls:adv()?state.walls:null};
+  model.whole=buildHeights(L);
+  const P=planParts(L,{cuts:adv()?state.cuts:{},ends:adv()?state.ends:{},bw:state.bw,bd:state.bd,joints:state.joints,clearance:state.clear,gap:GAP});
+  model.plan=P; model.pieces=P.pieces; model.ok=P.ok;
+  model.vol=sum(P.pieces.map(p=>p.vol)); model.maxH=Math.max(0,...P.pieces.map(p=>p.hz));
+}
+const userCuts=()=>Object.keys(state.cuts).length;
+const endCount=()=>Object.keys(state.ends).length;
+const assembledW=()=>model.plan?model.plan.W:totalW();
+const assembledD=()=>model.plan?model.plan.D:totalD();
+
+/* ---------- 3D ---------- */
+let gl=null;
+const orbit={theta:-0.55,phi:0.98,zoom:1,R:150,target:[0,0,0]};
+function init3D(){
+  if(!window.THREE) throw new Error('no three');
+  const canvas=$('view');
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(32,1,1,8000);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x59625f,0.9));
+  const sun=new THREE.DirectionalLight(0xffffff,0.55); sun.position.set(-1,2.2,1.4); scene.add(sun);
+  const root=new THREE.Group(); root.rotation.x=-Math.PI/2; scene.add(root);
+  const parts=new THREE.Group(), bed=new THREE.Group(); root.add(bed,parts);
+  const mat=new THREE.MeshStandardMaterial({roughness:.75,metalness:0,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+  const lineMat=new THREE.LineBasicMaterial();
+  gl={renderer,scene,cam,parts,bed,mat,lineMat,canvas,extraMats:[]};
+  const size=()=>{const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw();};
+  new ResizeObserver(size).observe(canvas.parentElement); size();
+  // orbit
+  const pts=new Map(); let pinch=0;
+  canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);pinch=0;$('hint').hidden=true;});
+  canvas.addEventListener('pointermove',e=>{
+    const p=pts.get(e.pointerId); if(!p) return;
+    if(pts.size===1){
+      orbit.theta-=(e.clientX-p[0])*0.008;
+      orbit.phi=Math.min(1.52,Math.max(0.08,orbit.phi-(e.clientY-p[1])*0.008));
+    }
+    pts.set(e.pointerId,[e.clientX,e.clientY]);
+    if(pts.size===2){
+      const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+      if(pinch) orbit.zoom=Math.min(3,Math.max(.4,orbit.zoom*pinch/d));
+      pinch=d;
+    }
+    draw();
+  });
+  const up=e=>{pts.delete(e.pointerId);pinch=0;};
+  canvas.addEventListener('pointerup',up); canvas.addEventListener('pointercancel',up);
+  canvas.addEventListener('wheel',e=>{e.preventDefault();orbit.zoom=Math.min(3,Math.max(.4,orbit.zoom*Math.exp(e.deltaY*0.0012)));draw();},{passive:false});
+}
+function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||'#888';}
+function update3D(){
+  if(!gl) return;
+  const {parts,bed,mat,lineMat}=gl;
+  [parts,bed].forEach(g=>{while(g.children.length){const c=g.children.pop();c.geometry.dispose();}});
+  const col=new THREE.Color(FILAMENTS[state.fil][1]);
+  mat.color.copy(col);
+  const lum=col.r*.3+col.g*.59+col.b*.11;
+  lineMat.color.copy(col).multiplyScalar(lum<.35?1.9:.55);
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  gl.extraMats.forEach(m=>m.dispose()); gl.extraMats=[];
+  const apart=state.view==='apart'&&model.pieces.length>1;
+  model.pieces.forEach((p,i)=>{
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(p.tris,3)); g.computeVertexNormals();
+    let m2=mat;
+    if(i%2){m2=mat.clone();m2.color.copy(col).lerp(new THREE.Color(lum<.35?0xffffff:0x000000),.16);gl.extraMats.push(m2);}
+    const m=new THREE.Mesh(g,m2), e=new THREE.LineSegments(new THREE.EdgesGeometry(g,20),lineMat);
+    const px=p.ax+(apart?p.ex:0), py=p.ay+(apart?p.ey:0);
+    m.position.set(px,py,0); e.position.copy(m.position); parts.add(m,e);
+    x0=Math.min(x0,px+p.x0);y0=Math.min(y0,py+p.y0);x1=Math.max(x1,px+p.x1);y1=Math.max(y1,py+p.y1);
+  });
+  if(!model.pieces.length){x0=y0=0;x1=totalW();y1=totalD();}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,hz=model.maxH||10;
+  // build plate with a 20 mm grid
+  const bw=state.bw,bd=state.bd;
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(bw,bd),new THREE.MeshBasicMaterial({color:cssVar('--plate')}));
+  plate.position.set(cx,cy,-0.6); bed.add(plate);
+  const v=[];
+  for(let x=0;x<=bw+.01;x+=20) v.push(cx-bw/2+x,cy-bd/2,-.4,cx-bw/2+x,cy+bd/2,-.4);
+  for(let y=0;y<=bd+.01;y+=20) v.push(cx-bw/2,cy-bd/2+y,-.4,cx+bw/2,cy-bd/2+y,-.4);
+  v.push(cx+bw/2,cy-bd/2,-.4,cx+bw/2,cy+bd/2,-.4,cx-bw/2,cy+bd/2,-.4,cx+bw/2,cy+bd/2,-.4);
+  const gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+  bed.add(new THREE.LineSegments(gg,new THREE.LineBasicMaterial({color:cssVar('--line')})));
+  orbit.target=[cx,hz*0.4,-cy];
+  orbit.R=Math.hypot(x1-x0,y1-y0,hz)/2;
+  draw();
+}
+function draw(){
+  if(!gl) return;
+  const {cam,renderer,scene}=gl,o=orbit;
+  const half=cam.fov*Math.PI/360, fit=Math.min(1,cam.aspect*0.9);
+  const dist=o.R/Math.sin(half)/fit*1.12*o.zoom;
+  const s=Math.sin(o.phi);
+  cam.position.set(o.target[0]+dist*s*Math.sin(o.theta),o.target[1]+dist*Math.cos(o.phi),o.target[2]+dist*s*Math.cos(o.theta));
+  cam.lookAt(o.target[0],o.target[1],o.target[2]);
+  renderer.render(scene,cam);
+}
+
+/* ---------- plan drawing ---------- */
+const NS='http://www.w3.org/2000/svg';
+function el(tag,attrs,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;return e;}
+let planGeom=null;
+function renderPlan(){
+  const svg=$('plan'),t=wallT(),W=totalW(),D=totalD(),{xs,ys,H}=model.whole;
+  const cw=svg.clientWidth||340;
+  // margins sized so labels stay about 10 px tall whatever the organizer size
+  let m=W*0.16, vbW=W+m*1.15, px=vbW/cw;
+  for(let i=0;i<3;i++){m=Math.max(44*px,10);vbW=W+m+8*px;px=vbW/cw;}
+  const fs=10*px, top=20*px, bot=20*px, vbH=D+top+bot;
+  svg.setAttribute('viewBox',`${-m} ${-top} ${vbW} ${vbH}`);
+  svg.innerHTML='';
+  const nc=state.cols.length,nr=state.rows.length;
+  const X=[0],Y=[0];
+  state.cols.forEach(c=>X.push(X[X.length-1]+c+t)); state.rows.forEach(r=>Y.push(Y[Y.length-1]+r+t));
+  planGeom={X,Y,m,top,vbW,vbH};
+  for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){
+    const id=state.cells[r][c],x=X[c],y=Y[r],w=state.cols[c]+2*t,h=state.rows[r]+2*t;
+    if(id){
+      svg.appendChild(el('rect',{x,y,width:c<nc-1?w-t:w,height:r<nr-1?h-t:h,fill:COMP_COLORS[comp(id).k%8],'fill-opacity':id===state.sel?.62:.36}));
+    }else{
+      svg.appendChild(el('rect',{x:x+t+2*px,y:y+t+2*px,width:Math.max(1,w-2*t-4*px),height:Math.max(1,h-2*t-4*px),fill:'none',stroke:'var(--line)','stroke-width':px,'stroke-dasharray':`${4*px} ${4*px}`}));
+    }
+  }
+  // a small outline marks boxes with a wall pattern
+  for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){
+    const id=state.cells[r][c]; if(!id) continue; const box=comp(id);
+    if(boxPattern(box)==='none'||state.cols[c]/px<30||state.rows[r]/px<24) continue;
+    const R=4.2*px,cx=X[c]+t+state.cols[c]-R-4*px,cy=Y[r]+t+state.rows[r]-R-3*px;
+    svg.appendChild(el('polygon',{points:[0,1,2,3,4,5].map(q=>`${cx+R*Math.cos(q*Math.PI/3)},${cy+R*Math.sin(q*Math.PI/3)}`).join(' '),fill:'none',stroke:'var(--ink)','stroke-width':1.2*px,opacity:.75}));
+  }
+  // walls, to scale (never thinner than 1.5 px so they stay visible)
+  const g=el('g',{fill:'var(--ink)'}), minW=1.5*px;
+  H.forEach((row,b)=>row.forEach((h,a)=>{
+    if(h<=state.floor) return;
+    let x=xs[a],w=xs[a+1]-xs[a],y=D-ys[b+1],hh=ys[b+1]-ys[b];
+    if(w<minW){x-=(minW-w)/2;w=minW;} if(hh<minW){y-=(minW-hh)/2;hh=minW;}
+    g.appendChild(el('rect',{x,y,width:w,height:hh}));
+  }));
+  svg.appendChild(g);
+  for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){
+    const id=state.cells[r][c]; if(!id) continue;
+    if(state.cols[c]/px<30||state.rows[r]/px<16) continue;
+    svg.appendChild(el('text',{x:X[c]+t+state.cols[c]/2,y:Y[r]+t+state.rows[r]/2+fs*.38,'text-anchor':'middle','font-size':fs*1.05,class:'hl'},fmt(comp(id).h)));
+  }
+  state.cols.forEach((c,i)=>svg.appendChild(el('text',{x:X[i]+t+c/2,y:-7*px,'text-anchor':'middle','font-size':fs},fmt(c))));
+  state.rows.forEach((r,i)=>svg.appendChild(el('text',{x:-6*px,y:Y[i]+t+r/2+fs*.38,'text-anchor':'end','font-size':fs},fmt(r))));
+  svg.appendChild(el('text',{x:W/2,y:D+14*px,'text-anchor':'middle','font-size':fs,'letter-spacing':px},'FRONT · numbers are wall heights'));
+  // edges: cuts, and tabs or pockets on outside walls
+  const P=model.plan, split=isSplit(), tool=state.tool;
+  const eff=new Set(P.eff), ineff=new Set(P.ineff), auto=new Set(P.auto);
+  const filled=(r,c)=>r>=0&&r<nr&&c>=0&&c<nc&&state.cells[r][c];
+  planGeom.edges=[];
+  const seg=k=>{ // edge -> segment in plan units, plus outward direction for outside walls
+    const [d,A,B]=k.split(','),a=+A,b=+B;
+    if(d==='v') return {x1:X[b]+t/2,x2:X[b]+t/2,y1:Y[a],y2:Y[a]+state.rows[a]+2*t};
+    return {x1:X[b],x2:X[b]+state.cols[b]+2*t,y1:Y[a]+t/2,y2:Y[a]+t/2};
+  };
+  const all=[];
+  for(let r=0;r<nr;r++)for(let i=0;i<=nc;i++)all.push(`v,${r},${i}`);
+  for(let j=0;j<=nr;j++)for(let c=0;c<nc;c++)all.push(`h,${j},${c}`);
+  const kindOf=k=>{const [[r1,c1],[r2,c2]]=edgeCells(k),f1=filled(r1,c1),f2=filled(r2,c2);return f1&&f2?'inner':(f1||f2)?'outer':null;};
+  const L2=(k,style)=>{const g=seg(k);const at=Object.assign({x1:g.x1,y1:g.y1,x2:g.x2,y2:g.y2,'pointer-events':'none'},style);Object.keys(at).forEach(q=>at[q]==null&&delete at[q]);svg.appendChild(el('line',at));};
+  all.forEach(k=>{
+    const kind=kindOf(k); if(!kind) return;
+    if(split&&((tool==='cut'&&kind==='inner')||(tool!=='cut'&&kind==='outer'))) planGeom.edges.push(k);
+    if(state.cuts[k]&&kind==='inner'){
+      const bad=ineff.has(k);
+      L2(k,{stroke:bad?'var(--warn)':'var(--accent)','stroke-width':3.2*px,'stroke-dasharray':`${7*px} ${3*px}`});
+    }else if(auto.has(k)){
+      L2(k,{stroke:'var(--accent)','stroke-width':2.2*px,'stroke-dasharray':`${1.5*px} ${4*px}`,'stroke-linecap':'round'});
+    }else if(split&&planGeom.edges.includes(k)&&!state.ends[k]){
+      if(kind==='outer'){ // drawn just outside the wall so it isn't hidden under it
+        const g=seg(k),[[r1,c1]]=edgeCells(k),o=(filled(r1,c1)?1:-1)*5*px,vert=g.x1===g.x2;
+        svg.appendChild(el('line',{x1:g.x1+(vert?o:0),x2:g.x2+(vert?o:0),y1:g.y1+(vert?0:o),y2:g.y2+(vert?0:o),stroke:'var(--accent)','stroke-width':1.6*px,'stroke-dasharray':`${2*px} ${4*px}`,opacity:.7,'pointer-events':'none'}));
+      } else L2(k,{stroke:'var(--muted)','stroke-width':1.2*px,'stroke-dasharray':`${2*px} ${4*px}`,opacity:.9});
+    }
+  });
+  // walls with their own pattern: a band along the wall, accent for holes, ink stripes for solid
+  if(adv()) Object.keys(state.walls).forEach(k=>{
+    const kind=kindOf(k); if(!kind) return;
+    const w=state.walls[k], solid=w.pattern==='none';
+    L2(k,{stroke:solid?'var(--ink)':'var(--accent)','stroke-width':5*px,opacity:solid?.55:.8,'stroke-dasharray':solid?`${2*px} ${2*px}`:null,'stroke-linecap':'butt'});
+  });
+  if(picking()){
+    const id=state.sel;
+    boxEdges(id).forEach(k=>{
+      planGeom.edges.push(k);
+      if(state.walls[k]) return;
+      const g=seg(k),[[r1,c1]]=edgeCells(k),o=(filled(r1,c1)&&state.cells[r1][c1]===id?-1:1)*5*px,vert=g.x1===g.x2;
+      svg.appendChild(el('line',{x1:g.x1+(vert?o:0),x2:g.x2+(vert?o:0),y1:g.y1+(vert?0:o),y2:g.y2+(vert?0:o),stroke:'var(--accent)','stroke-width':1.6*px,'stroke-dasharray':`${2*px} ${4*px}`,opacity:.8,'pointer-events':'none'}));
+    });
+  }
+  // tab and pocket symbols, drawn a little larger than life so they read on a phone
+  const jsz=jointSize(t,state.clear), sc=Math.max(1,9*px/4.75);
+  Object.keys(state.ends).forEach(k=>{
+    const info=P.endInfo[k]; if(!info||info.status==='invalid') return;
+    const [d,A,B]=k.split(','),a=+A,b=+B,[[r1,c1]]=edgeCells(k),ownFirst=filled(r1,c1);
+    const isTab=state.ends[k]==='tab', bad=info.status!=='ok';
+    const len=d==='v'?state.rows[a]:state.cols[b], k2=len>=2*jsz.width+30?2:1;
+    const neck=2*sc,head=4*sc,nl=(t+0.4)*sc,hl=3*sc;
+    for(let q=0;q<k2;q++){
+      const v=(d==='v'?Y[a]+t:X[b]+t)+len*(2*q+1)/(2*k2);
+      // outward direction from the filled square
+      const out=d==='v'?(ownFirst?1:-1):(ownFirst?1:-1);
+      const face=d==='v'?(ownFirst?X[b]+t:X[b]):(ownFirst?Y[a]+t:Y[a]);
+      const dir=isTab?out:-out;
+      const rect=(u0,u1,w)=>{const p1=face+dir*u0,p2=face+dir*u1,lo=Math.min(p1,p2),hi=Math.max(p1,p2);
+        return d==='v'?{x:lo,y:v-w,width:hi-lo,height:2*w}:{x:v-w,y:lo,width:2*w,height:hi-lo};};
+      const st=isTab?{fill:bad?'var(--warn)':'var(--accent)'}:{fill:'var(--panel)',stroke:bad?'var(--warn)':'var(--accent)','stroke-width':1.4*px};
+      if(!isTab) svg.appendChild(el('rect',Object.assign(rect(-0.2*sc,nl+hl+0.2*sc,head+1.5*sc),{fill:'var(--ink)',opacity:.85})));
+      svg.appendChild(el('rect',Object.assign(rect(isTab?0:-0.3*sc,nl,neck),st)));
+      svg.appendChild(el('rect',Object.assign(rect(nl,nl+hl,head),st)));
+    }
+  });
+  if(model.pieces.length>1){
+    const seen={};
+    for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){
+      const k=P.comp[r*64+c]; if(k===undefined||seen[k]) continue; seen[k]=1;
+      const bx=X[c]+t+9*px, by=Y[r]+t+9*px;
+      svg.appendChild(el('rect',{x:bx-7*px,y:by-7*px,width:14*px,height:14*px,rx:2*px,fill:'var(--ink)'}));
+      svg.appendChild(el('text',{x:bx,y:by+3.6*px,'text-anchor':'middle','font-size':fs,style:'fill:var(--panel);font-weight:600'},String(k+1)));
+    }
+  }
+  planGeom.seg=seg;
+  svg.setAttribute('aria-label',split?'Plan. Tap the wall lines to cut, or to add tabs and pockets on outside walls.':'Top-down plan of the organizer');
+}
+function edgeHit(e){
+  const svg=$('plan'),r=svg.getBoundingClientRect(),g=planGeom;
+  const x=-g.m+(e.clientX-r.left)/r.width*g.vbW, y=-g.top+(e.clientY-r.top)/r.height*g.vbH, px=g.vbW/r.width;
+  let best=null;
+  for(const k of g.edges||[]){
+    const s=g.seg(k), vert=s.x1===s.x2;
+    const along=vert?(y>=s.y1&&y<=s.y2):(x>=s.x1&&x<=s.x2); if(!along) continue;
+    const d=vert?Math.abs(x-s.x1):Math.abs(y-s.y1);
+    if(d<14*px&&(!best||d<best.d)) best={d,k};
+  }
+  return best&&best.k;
+}
+function initPlan(){
+  const svg=$('plan'); let painting=false, cutting=null, walling=null;
+  const brushOn=k=>{const w=state.walls[k],b=state.wallBrush;return !!w&&w.pattern===b.pattern&&w.bottom===b.bottom;};
+  const setWall=(k,on)=>{
+    if(brushOn(k)===on) return;
+    if(on) state.walls[k]={pattern:state.wallBrush.pattern,bottom:state.wallBrush.bottom}; else delete state.walls[k];
+    state.tpl=-1; renderEditor(); changed({chips:true});
+  };
+  const setCut=(k,on)=>{
+    if(!!state.cuts[k]===on) return;
+    if(on){state.cuts[k]=true;state.view='apart';} else delete state.cuts[k];
+    state.tpl=-1; changed({chips:true});
+  };
+  const paint=e=>{
+    if(isSplit()||picking()) return;
+    const p=planCell(e); if(!p) return;
+    if(state.cells[p[0]][p[1]]===state.sel) return;
+    state.cells[p[0]][p[1]]=state.sel; state.tpl=-1; changed({chips:true});
+  };
+  svg.addEventListener('pointerdown',e=>{
+    e.preventDefault();
+    if(isSplit()){
+      const k=edgeHit(e); if(!k) return;
+      if(state.tool==='cut'){
+        // drag along a line to cut several segments; the first one decides cut or uncut
+        cutting=!state.cuts[k]; setCut(k,cutting);
+        try{svg.setPointerCapture(e.pointerId);}catch(_){}
+        return;
+      }
+      if(state.ends[k]===state.tool) delete state.ends[k]; else state.ends[k]=state.tool;
+      state.tpl=-1; changed({chips:true}); return;
+    }
+    if(picking()){
+      const k=edgeHit(e); if(!k) return;
+      walling=!brushOn(k); setWall(k,walling);
+      try{svg.setPointerCapture(e.pointerId);}catch(_){}
+      return;
+    }
+    painting=true;try{svg.setPointerCapture(e.pointerId);}catch(_){ }paint(e);});
+  svg.addEventListener('pointermove',e=>{
+    if(painting) paint(e);
+    else if(cutting!==null){const k=edgeHit(e); if(k) setCut(k,cutting);}
+    else if(walling!==null){const k=edgeHit(e); if(k) setWall(k,walling);}
+  });
+  const stop=()=>{painting=false;cutting=null;walling=null;};
+  svg.addEventListener('pointerup',stop); svg.addEventListener('pointercancel',stop);
+  new ResizeObserver(()=>renderPlan()).observe(svg);
+}
+
+/* ---------- controls ---------- */
+function chip(html,pressed,fn,cls){
+  const b=document.createElement('button'); b.type='button'; b.className='chip'+(cls?' '+cls:'');
+  if(pressed!=null) b.setAttribute('aria-pressed',pressed); b.innerHTML=html; b.addEventListener('click',fn); return b;
+}
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function renderTemplates(){
+  const box=$('templates'); box.innerHTML='';
+  TEMPLATES.forEach((T,i)=>box.appendChild(chip(esc(adv()?T.name:T.name.replace(/, \d+ parts$/,'')),state.tpl===i,()=>{Object.assign(state,fromTemplate(i));renderAll();})));
+}
+function renderVersion(){
+  const box=$('versionSeg'); box.innerHTML='';
+  [['simple','Simple'],['advanced','Advanced']].forEach(([v,l])=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=l; b.setAttribute('aria-pressed',state.version===v);
+    b.addEventListener('click',()=>{if(state.version===v)return;state.version=v;renderAll();}); box.appendChild(b);
+  });
+  $('versionHelp').textContent=adv()
+    ?'Advanced adds splitting into parts, connectors for parts you print later, and wall patterns.'
+    :'Simple: paint the boxes, set the sizes, print. Switch to Advanced to split into parts or add wall patterns.';
+  $('panelPattern').hidden=!adv();
+  $('jointsField').hidden=!adv();
+  if(!adv()) $('clearField').hidden=true;
+  // number the steps that are showing
+  let n=0; document.querySelectorAll('.controls > .panel').forEach(p=>{if(!p.hidden){const e=p.querySelector('h2 .n');if(e)e.textContent=++n;}});
+  const h2=document.querySelector('.controls > .panel:nth-child(2) h2'); if(h2) h2.lastChild.textContent=adv()?'Design and split':'Design';
+}
+function renderMode(){
+  const box=$('modeSeg'); box.innerHTML='';
+  [['paint','Paint compartments'],['cut','Split into parts']].forEach(([v,l])=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=l; b.setAttribute('aria-pressed',state.mode===v);
+    b.addEventListener('click',()=>{state.mode=v;renderMode();renderBrushes();renderEditor();renderPlan();save();}); box.appendChild(b);
+  });
+  const split=isSplit();
+  box.hidden=!adv();
+  $('splitTools').hidden=!split;
+  const tb=$('toolSeg'); tb.innerHTML='';
+  [['cut','Cut'],['tab','Add tab'],['pocket','Add pocket']].forEach(([v,l])=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=l; b.setAttribute('aria-pressed',state.tool===v);
+    b.addEventListener('click',()=>{state.tool=v;renderMode();renderPlan();save();}); tb.appendChild(b);
+  });
+  const help={
+    cut:'Tap or drag along the wall lines between squares to cut them, one square at a time. A cut makes a new part once it runs from an outside edge to an outside edge, or around a group of squares. Tap a cut again to remove it.',
+    tab:'Tap an outside wall to add a tab that sticks out. Later you can design a new part with a pocket on the facing wall, and it slides onto this tab.',
+    pocket:'Tap an outside wall to add a pocket, a T-shaped slot. Later you can design a new part with a tab on the facing wall, and it slides into this pocket.'
+  };
+  $('planHelp').textContent=split?help[state.tool]
+    :'Choose a compartment, then tap or drag across the plan. Squares that touch and share a compartment join into one pocket.';
+  const P=model.plan, st=$('splitStatus'), msgs=[];
+  if(split&&P){
+    const n=model.pieces.length;
+    msgs.push(`${n} part${n>1?'s':''}`);
+    if(P.ineff.length) msgs.push(`<span class="warnTxt">${P.ineff.length} cut segment${P.ineff.length>1?'s don’t':' doesn’t'} separate a part yet (shown in yellow). Keep cutting to an outside edge.</span>`);
+    const ends=Object.values(P.endInfo), okE=ends.filter(e=>e.status==='ok'), noSpace=ends.filter(e=>e.status==='nospace');
+    const tabs=okE.filter(e=>e.kind==='tab').length, pockets=okE.filter(e=>e.kind==='pocket').length;
+    if(tabs) msgs.push(`${tabs} tab wall${tabs>1?'s':''}`);
+    if(pockets) msgs.push(`${pockets} pocket wall${pockets>1?'s':''}`);
+    if(noSpace.length) msgs.push(`<span class="warnTxt">${noSpace.length} connector${noSpace.length>1?'s don’t':' doesn’t'} fit: the pocket needs at least ${fmt(jointSize(wallT(),state.clear).width+4)} mm along the wall and ${fmt(jointSize(wallT(),state.clear).depth+wallT())} mm of depth.</span>`);
+  }
+  st.innerHTML=msgs.join(' · '); $('splitFoot').hidden=!split;
+  $('clearSplit').disabled=!userCuts()&&!endCount();
+}
+function renderBrushes(){
+  const box=$('brushes'); box.innerHTML=''; box.hidden=isSplit();
+  state.comps.forEach(c=>box.appendChild(chip(`<span class="sw" style="background:${COMP_COLORS[c.k%8]}"></span>${esc(c.name||'Unnamed')}<small>${fmt(c.h)}${boxPattern(c)!=='none'?' · '+PATTERNS[boxPattern(c)].label.toLowerCase():''}${adv()&&wallsOf(c.id).length?` · ${wallsOf(c.id).length} wall${wallsOf(c.id).length>1?'s':''}`:''}</small>`,state.sel===c.id,()=>{state.sel=c.id;renderBrushes();renderEditor();renderPlan();})));
+  box.appendChild(chip('<span class="sw none"></span>Empty space',state.sel===0,()=>{state.sel=0;renderBrushes();renderEditor();renderPlan();}));
+  if(state.comps.length<8) box.appendChild(chip('+ Add compartment',null,()=>{
+    const cur=comp(state.sel),id=Math.max(0,...state.comps.map(c=>c.id))+1;
+    let k=0; while(state.comps.some(c=>c.k===k)) k++;
+    state.comps.push({id,name:'Pocket '+id,h:cur?cur.h:40,k,pattern:'inherit'}); state.sel=id;
+    renderBrushes();renderEditor();renderPlan();save();
+  },'add'));
+}
+function renderEditor(){
+  const c=comp(state.sel); $('editor').hidden=!c||isSplit(); if(!c) return;
+  $('cName').value=c.name; $('cH').value=c.h; $('cHout').textContent=fmt(c.h)+' mm';
+  $('cDel').disabled=state.comps.length<2;
+  $('cPatField').hidden=!adv();
+  const pick=!!state.wallPick;
+  $('cPatProj').setAttribute('aria-pressed',!pick); $('cPatOwn').setAttribute('aria-pressed',pick);
+  fillPatternSelect($('cPatProjSel'),state.pattern);
+  fillPatternSelect($('cPatOwnSel'),state.wallBrush.pattern);
+  $('wallPick').hidden=!pick;
+  if(pick){
+    const br=state.wallBrush, name=c.name||'this box';
+    $('wBottom').value=br.bottom; $('wBottomOut').textContent=br.bottom+' mm';
+    $('wallHelp').textContent=`Tap a wall of “${name}” on the plan to give it ${PATTERNS[br.pattern].label.toLowerCase()} holes starting ${br.bottom} mm above the floor. Drag along walls to do several. Tap a wall again with the same settings to set it back to the project pattern.`;
+    const n=wallsOf(c.id).length;
+    let msg=n?`${n} wall${n>1?'s':''} of this box ${n>1?'have their':'has its'} own pattern.`:'No walls picked yet.';
+    if(br.pattern!=='none'){
+      // walls too low for the chosen start get their holes lowered automatically
+      const fb=fitBottom(br.pattern,1000,state.floor,Math.max(c.h,state.floor+2),br.bottom,patOpts());
+      if(fb===null) msg+=` <span class="warnTxt">This box is ${fmt(c.h)} mm tall, too low for any holes of this size, so its walls stay solid.</span>`;
+      else if(fb<br.bottom) msg+=` This box is ${fmt(c.h)} mm tall, too low for holes that start ${br.bottom} mm up, so they start ${fmt(fb)} mm up and reach as low as they can.`;
+    }
+    $('wallStatus').innerHTML=msg;
+    $('wallClear').disabled=!n;
+  }
+}
+function fillPatternSelect(sel,val){
+  sel.innerHTML=''; Object.keys(PATTERNS).forEach(k=>sel.add(new Option(PATTERNS[k].label,k))); sel.value=val;
+}
+function renderPattern(){
+  fillPatternSelect($('pat'),state.pattern);
+  const sz=$('patSize'); sz.innerHTML='';
+  [['s','Small'],['m','Medium'],['l','Large']].forEach(([k,l])=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=`${l} ${PATTERN_SIZES[k]} mm`; b.setAttribute('aria-pressed',state.patSize===k);
+    b.addEventListener('click',()=>{state.patSize=k;renderPattern();changed({});}); sz.appendChild(b);
+  });
+  $('patSizeField').hidden=!anyPattern();
+  const nW=Object.keys(state.walls).length;
+  $('patHelp').textContent='Holes go through the walls, starting 5 mm above the floor and stopping 4 mm below the rim. Walls along cuts and next to connectors stay solid.'
+    +(nW?` ${nW} wall${nW>1?'s have':' has'} its own pattern, set in step 2.`:' To change single walls, select a box in step 2 and choose This box only.');
+}
+function renderDims(){
+  $('totW').value=fmt(totalW()); $('totD').value=fmt(totalD());
+  $('colN').textContent=state.cols.length; $('rowN').textContent=state.rows.length;
+  $('colMinus').disabled=state.cols.length<2; $('colPlus').disabled=state.cols.length>=MAXC;
+  $('rowMinus').disabled=state.rows.length<2; $('rowPlus').disabled=state.rows.length>=MAXR;
+  [['colIn','cols','Column'],['rowIn','rows','Row']].forEach(([id,key,word])=>{
+    const box=$(id); box.innerHTML='';
+    state[key].forEach((v,i)=>{
+      const l=document.createElement('label'),inp=document.createElement('input');
+      inp.type='number'; inp.id=id+i; inp.min=5; inp.max=400; inp.step=1; inp.inputMode='decimal'; inp.value=fmt(v);
+      inp.setAttribute('aria-label',`${word} ${i+1} inside size in millimetres`);
+      inp.addEventListener('change',()=>{
+        const n=Math.min(400,Math.max(5,parseFloat(inp.value)||v)); state[key][i]=n; inp.value=fmt(n); state.tpl=-1;
+        $('totW').value=fmt(totalW()); $('totD').value=fmt(totalD()); changed({});
+      });
+      l.appendChild(inp); box.appendChild(l);
+    });
+  });
+}
+function rescale(key,total){
+  const n=state[key].length,t=wallT(),cur=sum(state[key]),want=Math.max(n*5,total-(n+1)*t);
+  state[key]=state[key].map(v=>Math.max(5,Math.round(v*want/cur*2)/2));
+}
+function seg(id,opts,cur,pick){
+  const box=$(id); box.innerHTML='';
+  opts.forEach(([val,label])=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=label; b.setAttribute('aria-pressed',val===cur);
+    b.addEventListener('click',()=>{pick(val);renderPrinter();renderVersion();renderDims();changed({});}); box.appendChild(b);
+  });
+}
+function renderPrinter(){
+  const sel=$('bed'); sel.innerHTML='';
+  let match=BEDS.findIndex(b=>b[0]===state.bw&&b[1]===state.bd);
+  if(state.customBed) match=-1;
+  BEDS.forEach((b,i)=>sel.add(new Option(`${b[0]} × ${b[1]} mm`,i)));
+  sel.add(new Option('Other size…','c')); sel.value=match<0?'c':match;
+  $('bedCustom').hidden=match>=0; $('bedW').value=state.bw; $('bedD').value=state.bd;
+  seg('nozzle',[[0.4,'0.4 mm'],[0.6,'0.6 mm'],[0.8,'0.8 mm']],state.nozzle,v=>state.nozzle=v);
+  const lw=n=>fmt(Math.round(state.nozzle*1.125*n*100)/100);
+  seg('lines',[[2,`Light ${lw(2)}`],[3,`Standard ${lw(3)}`],[4,`Sturdy ${lw(4)}`]],state.lines,v=>state.lines=v);
+  seg('floor',[[0.8,'0.8 mm'],[1,'1.0 mm'],[1.6,'1.6 mm'],[2.4,'2.4 mm']],state.floor,v=>state.floor=v);
+  seg('joints',[[true,'Slide-together tabs'],[false,'None, I will glue']],state.joints,v=>state.joints=v);
+  seg('clear',[[0.1,'Tight 0.1'],[0.2,'Normal 0.2'],[0.3,'Loose 0.3']],state.clear,v=>state.clear=v);
+  $('clearField').hidden=!state.joints;
+  seg('mat',[['PLA','PLA'],['PETG','PETG'],['ABS','ABS / ASA']],state.mat,v=>state.mat=v);
+  const sw=$('fil'); sw.innerHTML='';
+  FILAMENTS.forEach((f,i)=>{
+    const b=document.createElement('button'); b.type='button'; b.style.background=f[1]; b.title=f[0];
+    b.setAttribute('aria-label',f[0]); b.setAttribute('aria-pressed',state.fil===i);
+    b.addEventListener('click',()=>{state.fil=i;renderPrinter();update3D();save();}); sw.appendChild(b);
+  });
+}
+function renderView(){
+  const box=$('viewSeg'),multi=model.pieces.length>1; box.hidden=!multi||!gl; box.innerHTML='';
+  if(!multi) return;
+  [['apart','Apart'],['together','Assembled']].forEach(([v,l])=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=l; b.setAttribute('aria-pressed',state.view===v);
+    b.addEventListener('click',()=>{state.view=v;renderView();update3D();save();}); box.appendChild(b);
+  });
+}
+const partSize=p=>`${fmt(p.x1-p.x0)} × ${fmt(p.y1-p.y0)} × ${fmt(p.hz)} mm`;
+function renderParts(){
+  const ul=$('parts'),n=model.pieces.length; ul.hidden=n<2; ul.innerHTML='';
+  if(n<2) return;
+  model.pieces.forEach((p,i)=>{
+    const li=document.createElement('li');
+    li.innerHTML=`<span class="num">${i+1}</span><span class="meta"><b>Part ${i+1}</b><span>${partSize(p)} · ${Math.round(p.vol/1000*DENSITY[state.mat])} g${p.joints?` · ${p.joints} connector${p.joints>1?'s':''}`:''}</span></span>`;
+    const b=document.createElement('button'); b.type='button'; b.className='btn'; b.textContent='Download';
+    b.setAttribute('aria-label',`Download part ${i+1} only`);
+    b.disabled=!model.ok; b.addEventListener('click',()=>download(i));
+    li.appendChild(b); ul.appendChild(li);
+  });
+}
+function endNotes(){
+  const P=model.plan; if(!P) return [];
+  return Object.values(P.endInfo).filter(e=>e.status==='ok').map(e=>{
+    const c=comp(state.cells[e.cell[0]][e.cell[1]]), from=e.side==='left'||e.side==='right'?'back':'left';
+    const many=model.pieces.length>1?`part ${e.part+1}, `:'';
+    return `${many}${e.kind} on the ${e.side} wall of “${c?c.name:'pocket'}”, ${fmt(e.len)} mm pocket, centred ${e.pos.map(fmt).join(' and ')} mm from its ${from} inside corner`;
+  });
+}
+function renderStats(){
+  const n=model.pieces.length, g=model.vol/1000*DENSITY[state.mat], hrs=model.vol/FLOW[state.nozzle]/3600;
+  $('sSize').textContent=`${fmt(assembledW())} × ${fmt(assembledD())} × ${fmt(model.maxH)}`;
+  $('sFil').textContent=n?`${Math.round(g)} g · ${fmt(model.vol/2.405/1000)} m`:'0 g';
+  $('sTime').textContent=n?(hrs<1?`≈ ${Math.max(5,Math.round(hrs*12)*5)} min`:`≈ ${fmt(Math.round(hrs*2)/2)} h`):'none';
+  $('sParts').textContent=n;
+  const pill=$('fit'),bed=`${state.bw} × ${state.bd} mm`;
+  pill.className='pill';
+  if(!n){pill.classList.add('bad');pill.innerHTML='<b>Nothing to print.</b> Paint at least one compartment on the plan.';}
+  else if(!model.ok){pill.classList.add('bad');pill.innerHTML=`<b>Too big for a ${bed} plate.</b> One column or row is larger than the plate. Make it smaller or pick a bigger plate.`;}
+  else if(n>1){
+    const forced=model.plan.auto.length>0;
+    const how=state.joints?'that slide together':'to glue together';
+    if(model.plan.missing){pill.classList.add('warn');pill.innerHTML=`<b>${n} parts.</b> ${model.plan.missing} cut${model.plan.missing>1?'s are':' is'} next to pockets too small for a connector; glue ${model.plan.missing>1?'those':'that one'}.`;}
+    else if(forced){pill.classList.add('warn');pill.innerHTML=`<b>${n} parts ${how}.</b> Extra cuts (dotted) were added so each part fits a ${bed} plate.`;}
+    else pill.innerHTML=`<b>${n} parts ${how}.</b> Each fits a ${bed} plate.`;
+  }
+  else pill.innerHTML=`<b>Fits</b> a ${bed} plate in one piece.`;
+  $('go').disabled=!n||!model.ok;
+  $('go').textContent=n>1?`Download all ${n} parts`:'Download STL';
+  renderParts(); renderView();
+  const layer=fmt(state.nozzle/2);
+  $('notes').innerHTML=[
+    `<b>No supports, no brim.</b> Print it upright, exactly as shown.`,
+    `<b>${layer} mm layers</b> with a ${state.nozzle} mm nozzle. Walls are ${fmt(wallT())} mm, which is ${state.lines} lines, so set at least ${state.lines} perimeters and the walls print solid.`,
+    `Tallest wall is ${fmt(model.maxH)} mm. Time and filament are estimates; your slicer has the real numbers.`,
+    n>1&&state.joints?`<b>Assembly:</b> stand the part with the T-shaped tabs on the desk and lower the next part onto it from above, so the tabs slide into the slots. If it binds, choose a looser connector fit, or check for elephant's foot on the first layer.`:null,
+    anyPattern()?`<b>Wall holes</b> have a flat top that prints as a ${fmt(PATTERN_SIZES[state.patSize]/Math.sqrt(3))} mm bridge, so no supports are needed. Bars between holes are ${fmt(patOpts().web)} mm.`:null,
+    endNotes().length?`<b>Tabs and pockets for later parts:</b> ${endNotes().map(esc).join('; ')}. To make a part that fits, give the facing wall the same pocket length and the opposite connector.`:null,
+    n>1?`Each part has its own Download button, so you can print one now and the rest later. The size numbers include the connector tabs.`:`The zip holds one STL file and a text file with these settings.`
+  ].filter(Boolean).map(s=>`<li>${s}</li>`).join('');
+}
+function changed(o){
+  compute(); renderPlan(); update3D(); renderStats(); renderMode();
+  if(o.chips){renderTemplates();} save();
+}
+function renderAll(){
+  compute(); renderTemplates(); renderMode(); renderBrushes(); renderEditor(); renderDims(); renderPattern(); renderPrinter(); renderVersion(); renderPlan(); update3D(); renderStats(); save();
+}
+function save(){try{localStorage.setItem('desk-organizer-v1',JSON.stringify(state));}catch(_){}}
+function normCuts(s){
+  const nc=s.cols.length,nr=s.rows.length;
+  let cuts=s.cuts&&typeof s.cuts==='object'?s.cuts:{};
+  // earlier versions stored whole-line cuts
+  if(Array.isArray(s.cutCols)) s.cutCols.forEach((on,i)=>{if(on)for(let r=0;r<nr;r++)cuts[`v,${r},${i+1}`]=true;});
+  if(Array.isArray(s.cutRows)) s.cutRows.forEach((on,j)=>{if(on)for(let c=0;c<nc;c++)cuts[`h,${j+1},${c}`]=true;});
+  delete s.cutCols; delete s.cutRows;
+  const okKey=(k,inner)=>{const p=k.split(','),a=+p[1],b=+p[2];
+    if(p[0]==='v') return a>=0&&a<nr&&(inner?b>0&&b<nc:b>=0&&b<=nc);
+    if(p[0]==='h') return b>=0&&b<nc&&(inner?a>0&&a<nr:a>=0&&a<=nr);
+    return false;};
+  s.cuts={}; Object.keys(cuts).forEach(k=>{if(cuts[k]&&okKey(k,true))s.cuts[k]=true;});
+  const ends=s.ends&&typeof s.ends==='object'?s.ends:{};
+  s.ends={}; Object.keys(ends).forEach(k=>{if((ends[k]==='tab'||ends[k]==='pocket')&&okKey(k,false))s.ends[k]=ends[k];});
+  if(!['cut','tab','pocket'].includes(s.tool)) s.tool='cut';
+  if(s.version!=='simple'&&s.version!=='advanced'){
+    // saved before versions existed: open in Advanced if it already uses Advanced features
+    const used=Object.keys(s.cuts).length||Object.keys(s.ends).length||(s.pattern&&s.pattern!=='none')||Object.keys(s.walls||{}).length||(s.comps||[]).some(c=>c.pattern&&c.pattern!=='inherit');
+    s.version=used?'advanced':'simple';
+  }
+  if(!PATTERNS[s.pattern]) s.pattern='none'; if(!PATTERN_SIZES[s.patSize]) s.patSize='m';
+  const walls=s.walls&&typeof s.walls==='object'?s.walls:{}; s.walls={};
+  Object.keys(walls).forEach(k=>{const w=walls[k];if(w&&PATTERNS[w.pattern]&&okKey(k,false))s.walls[k]={pattern:w.pattern,bottom:Math.min(80,Math.max(2,Math.round(+w.bottom||5)))};});
+  if(!s.wallBrush||!PATTERNS[s.wallBrush.pattern]) s.wallBrush={pattern:'hex',bottom:5};
+  s.wallBrush.bottom=Math.min(80,Math.max(2,Math.round(+s.wallBrush.bottom||5)));
+  s.wallPick=!!s.wallPick;
+  // earlier "this box only" patterns become wall choices on that box's walls
+  (s.comps||[]).forEach(c=>{
+    if(c.pattern&&c.pattern!=='inherit'&&PATTERNS[c.pattern]){
+      const nr2=s.rows.length,nc2=s.cols.length,at=(r,q)=>r>=0&&r<nr2&&q>=0&&q<nc2?s.cells[r][q]:0;
+      for(let r=0;r<nr2;r++)for(let q=0;q<nc2;q++){ if(s.cells[r][q]!==c.id) continue;
+        [[at(r,q-1),`v,${r},${q}`],[at(r,q+1),`v,${r},${q+1}`],[at(r-1,q),`h,${r},${q}`],[at(r+1,q),`h,${r+1},${q}`]].forEach(([n,k])=>{if(n!==c.id&&!s.walls[k])s.walls[k]={pattern:c.pattern,bottom:5};});}
+    }
+    c.pattern='inherit'; delete c.own;
+  });
+  if(s.mode!=='cut') s.mode='paint'; if(s.view!=='together') s.view='apart';
+  if(typeof s.joints!=='boolean') s.joints=true; if(![0.1,0.2,0.3].includes(s.clear)) s.clear=0.2;
+  return s;
+}
+function valid(s){
+  return s&&Array.isArray(s.cols)&&Array.isArray(s.rows)&&Array.isArray(s.cells)&&Array.isArray(s.comps)&&s.comps.length&&
+    s.cells.length===s.rows.length&&s.cells.every(r=>Array.isArray(r)&&r.length===s.cols.length)&&FLOW[s.nozzle]&&DENSITY[s.mat]&&FILAMENTS[s.fil];
+}
+
+/* ---------- wiring ---------- */
+function wire(){
+  $('cName').addEventListener('input',e=>{const c=comp(state.sel);if(c){c.name=e.target.value;renderBrushes();save();}});
+  $('cH').addEventListener('input',e=>{const c=comp(state.sel);if(!c)return;c.h=+e.target.value;$('cHout').textContent=fmt(c.h)+' mm';state.tpl=-1;renderBrushes();changed({chips:true});});
+  $('cDel').addEventListener('click',()=>{
+    if(state.comps.length<2) return; const id=state.sel;
+    state.comps=state.comps.filter(c=>c.id!==id); state.cells=state.cells.map(r=>r.map(v=>v===id?0:v));
+    state.sel=state.comps[0].id; state.tpl=-1; renderAll();
+  });
+  const grid=(key,d)=>()=>{
+    const isCol=key==='cols',arr=state[key];
+    if(d>0){arr.push(arr[arr.length-1]); if(isCol) state.cells.forEach(r=>r.push(r[r.length-1])); else state.cells.push(state.cells[state.cells.length-1].slice());}
+    else{arr.pop(); if(isCol) state.cells.forEach(r=>r.pop()); else state.cells.pop();}
+    normCuts(state); state.tpl=-1; renderAll();
+  };
+  $('colPlus').addEventListener('click',grid('cols',1)); $('colMinus').addEventListener('click',grid('cols',-1));
+  $('rowPlus').addEventListener('click',grid('rows',1)); $('rowMinus').addEventListener('click',grid('rows',-1));
+  $('totW').addEventListener('change',e=>{const v=parseFloat(e.target.value);if(v>0)rescale('cols',v);state.tpl=-1;renderDims();changed({chips:true});});
+  $('totD').addEventListener('change',e=>{const v=parseFloat(e.target.value);if(v>0)rescale('rows',v);state.tpl=-1;renderDims();changed({chips:true});});
+  $('bed').addEventListener('change',e=>{
+    if(e.target.value==='c'){state.customBed=true;}else{state.customBed=false;[state.bw,state.bd]=BEDS[+e.target.value];}
+    renderPrinter(); changed({});
+  });
+  const bedIn=(id,key)=>$(id).addEventListener('change',e=>{state[key]=Math.min(1000,Math.max(80,Math.round(parseFloat(e.target.value)||state[key])));e.target.value=state[key];changed({});});
+  bedIn('bedW','bw'); bedIn('bedD','bd');
+  $('go').addEventListener('click',()=>download());
+  const setProject=v=>{state.pattern=v;renderPattern();renderEditor();renderBrushes();changed({chips:true});};
+  $('pat').addEventListener('change',e=>setProject(e.target.value));
+  $('cPatProj').addEventListener('click',()=>{state.wallPick=false;renderEditor();renderPlan();save();});
+  $('cPatProjSel').addEventListener('change',e=>{state.wallPick=false;setProject(e.target.value);});
+  $('cPatOwn').addEventListener('click',()=>{state.wallPick=true;renderEditor();renderPlan();save();});
+  $('cPatOwnSel').addEventListener('change',e=>{state.wallBrush.pattern=e.target.value;state.wallPick=true;renderEditor();renderPlan();save();});
+  $('wBottom').addEventListener('input',e=>{state.wallBrush.bottom=+e.target.value;renderEditor();save();});
+  $('wallClear').addEventListener('click',()=>{const c=comp(state.sel);if(!c)return;wallsOf(c.id).forEach(k=>delete state.walls[k]);state.tpl=-1;renderEditor();changed({chips:true});});
+  $('clearSplit').addEventListener('click',()=>{state.cuts={};state.ends={};state.tpl=-1;changed({chips:true});});
+  const retheme=()=>update3D();
+  new MutationObserver(retheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',retheme);}catch(_){}
+}
+
+/* ---------- download ---------- */
+const dlReady=(window.claude&&window.claude.use)?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
+function notesText(){
+  const n=model.pieces.length;
+  return ['Desk organizer','',
+    `Overall size: ${fmt(assembledW())} x ${fmt(assembledD())} x ${fmt(model.maxH)} mm`,
+    `Parts: ${n}`+(n>1?(state.joints?` with slide-together connectors, fit clearance ${state.clear} mm`:' (glue together)'):''),
+    ...model.pieces.map((p,i)=>n>1?`  Part ${i+1}: ${partSize(p)}`:null).filter(Boolean),
+    `Build plate: ${state.bw} x ${state.bd} mm`,
+    `Nozzle: ${state.nozzle} mm, layer height ${fmt(state.nozzle/2)} mm`,
+    `Walls: ${fmt(wallT())} mm (${state.lines} lines). Use at least ${state.lines} perimeters.`,
+    `Floor: ${state.floor} mm`,
+    ...(anyPattern()?[`Wall pattern: ${PATTERNS[state.pattern].label.toLowerCase()} for the project`+(Object.keys(state.walls).length?`, ${Object.keys(state.walls).length} wall(s) set individually`:'')+`; holes ${PATTERN_SIZES[state.patSize]} mm across the flats`]:[]),
+    `Material: ${state.mat}, about ${Math.round(model.vol/1000*DENSITY[state.mat])} g`,
+    'Supports: none. Brim: none. Print upright as exported.',
+    ...(n>1&&state.joints?['Assembly: stand the part with the T-shaped tabs on the desk and lower the next part onto it from above.']:[]),
+    ...(endNotes().length?['','Tabs and pockets for parts you make later:',...endNotes().map(x=>'- '+x),'A new part fits when the facing wall has the same pocket length and the opposite connector.']:[]),'',
+    'Compartments (wall height):',
+    ...state.comps.map(c=>`- ${c.name||'Unnamed'}: ${fmt(c.h)} mm`),'',
+    'Inside widths of columns, left to right: '+state.cols.map(fmt).join(', ')+' mm',
+    'Inside depths of rows, back to front: '+state.rows.map(fmt).join(', ')+' mm',''].join('\n');
+}
+async function download(only){
+  const single=typeof only==='number', btn=$('go'), msg=$('msg'); btn.disabled=true; msg.textContent='Building the file…';
+  const n=model.pieces.length, name=i=>n>1?`organizer-part-${i+1}-of-${n}.stl`:'organizer.stl';
+  const files=model.pieces.map((p,i)=>({i,p})).filter(o=>!single||o.i===only).map(o=>({name:name(o.i),data:stlBinary(o.p.tris)}));
+  files.push({name:'print-notes.txt',data:new TextEncoder().encode(notesText())});
+  const blob=new Blob([zipStore(files)],{type:'application/zip'});
+  const zipName=single?`desk-organizer-part-${only+1}.zip`:'desk-organizer.zip';
+  try{
+    const dl=await dlReady;
+    if(dl){
+      await dl.save({filename:zipName,data:blob});
+      msg.textContent=single?`Part ${only+1} saved. Unzip it and open the STL in your slicer.`:'Saved. Unzip it and open the STL in your slicer.';
+    }else{
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=zipName;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+      msg.textContent='Download started.';
+    }
+  }catch(e){
+    const code=e&&e.code;
+    msg.textContent=code==='declined'?'Download cancelled. Press the button to try again.':
+      code==='rate_limited'?'A save is already waiting for your answer. Finish it, then try again.':
+      'This view could not save the file. Open the page on claude.ai and try again.';
+  }
+  btn.disabled=!model.ok;
+}
+
+/* ---------- boot ---------- */
+function start(data){
+  let s=null;
+  if(valid(data)) s=data; else{try{const j=JSON.parse(localStorage.getItem('desk-organizer-v1'));if(valid(j))s=j;}catch(_){}}
+  if(s&&s.version===undefined) s.version=null; // saved before versions existed
+  if(s) state=normCuts(Object.assign(state,s)); else normCuts(state);
+  try{init3D();}catch(_){gl=null;$('hint').textContent='3D preview is unavailable here. The plan and the download still work.';}
+  initPlan(); wire(); renderAll();
+}
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot) hot.snapshot(()=>state);
+if(hot&&hot.ready) hot.ready(start); else start((hot&&hot.data)||{});
+})();
+</script>
+</body>
+</html>

@@ -32,7 +32,18 @@ function buildHeights(L) {
    A pattern returns convex holes, as [[s, z], ...] counter-clockwise, inside the box s0..s1 × z0..z1 of one wall face.
    s runs along the wall, z is height. Holes must not overlap. To add a pattern, add an entry here; nothing else
    in the geometry needs to change. Keep hole tops flat or steeper than 45° so they print without supports. */
-const PATTERN_SIZES = { s: 6, m: 9, l: 12 };
+const PATTERN_SIZES = { s: 6, m: 9, l: 12 }; // kept so older saved designs still load
+// Hole size limits for FDM printing. The smallest hole is about 8 nozzle widths, so it prints as a clean
+// opening instead of a blob. The flat top of a hexagon is a bridge as long as one side (size / √3), and
+// 9 mm is a bridge most printers manage without sagging, which caps the size at about 15.5 mm.
+const HOLE = { minNozzles: 8, minAbs: 3, maxBridge: 9, step: 0.5 };
+function holeLimits(nozzle) {
+  const r = v => Math.round(v / HOLE.step) * HOLE.step;
+  const min = r(Math.max(HOLE.minAbs, HOLE.minNozzles * nozzle));
+  const max = Math.floor(HOLE.maxBridge * Math.sqrt(3) / HOLE.step) * HOLE.step;
+  return { min, max: Math.max(min, max) };
+}
+const clampHole = (size, nozzle) => { const L = holeLimits(nozzle); return Math.min(L.max, Math.max(L.min, Math.round(size / HOLE.step) * HOLE.step)); };
 const PATTERNS = {
   none: { label: 'Solid', holes: () => [] },
   hex: { label: 'Hexagons', holes: hexHoles }
@@ -582,4 +593,4 @@ function planParts(L, o) {
   pieces.forEach(p => { if (!fits({ w: p.x1 - p.x0, d: p.y1 - p.y0 }, o.bw, o.bd)) ok = false; });
   return { pieces, ok, W, D, comp: C.comp, eff: [...eff], ineff: C.ineff, auto, missing, endInfo };
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { fitBottom, PERF, PATTERNS, PATTERN_SIZES, planParts, raster, jointRects, jointSize, components, edgeCells });
+if (typeof module !== 'undefined') Object.assign(module.exports, { HOLE, holeLimits, clampHole, fitBottom, PERF, PATTERNS, PATTERN_SIZES, planParts, raster, jointRects, jointSize, components, edgeCells });

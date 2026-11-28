@@ -220,7 +220,11 @@ select:disabled{opacity:.5;cursor:not-allowed}
     <section class="panel" id="panelPattern">
       <h2><span class="n">4</span>Wall pattern</h2>
       <label class="field"><span class="lab">Pattern for every box</span><select id="pat"></select></label>
-      <div class="field" id="patSizeField"><span class="lab">Hole size, across the flats</span><div class="seg" id="patSize"></div></div>
+      <div class="field hrow" id="patSizeField">
+        <label class="lab" for="patSize">Hole size, across the flats</label><output id="patSizeOut" for="patSize"></output>
+        <input type="range" id="patSize" step="0.5" style="grid-column:1/-1">
+        <span class="lab" id="patSizeMin"></span><span class="lab" id="patSizeMax" style="text-align:right"></span>
+      </div>
       <p class="help" id="patHelp"></p>
     </section>
 
@@ -282,7 +286,7 @@ function fromTemplate(i){
     comps:T.comps.map((c,k)=>({id:k+1,name:c[0],h:c[1],k,pattern:'inherit'})),sel:1,tpl:i,
     cuts:Object.assign({},T.cuts||{}),ends:Object.assign({},T.ends||{})};
 }
-let state=Object.assign({bw:220,bd:220,nozzle:0.4,lines:3,floor:1,mat:'PLA',fil:0,joints:true,clear:0.2,mode:'paint',tool:'cut',view:'apart',pattern:'none',patSize:'m',version:'simple',walls:{},wallPick:false,wallBrush:{pattern:'hex',bottom:5}},fromTemplate(0));
+let state=Object.assign({bw:220,bd:220,nozzle:0.4,lines:3,floor:1,mat:'PLA',fil:0,joints:true,clear:0.2,mode:'paint',tool:'cut',view:'apart',pattern:'none',patSize:9,version:'simple',walls:{},wallPick:false,wallBrush:{pattern:'hex',bottom:5}},fromTemplate(0));
 let model={pieces:[],whole:null,ok:true,vol:0,maxH:0,plan:null};
 const GAP=14;
 
@@ -311,7 +315,9 @@ function boxEdges(id){
   return out;
 }
 const wallsOf=id=>boxEdges(id).filter(k=>state.walls[k]);
-const patOpts=()=>({size:PATTERN_SIZES[state.patSize],web:Math.max(2.4,5*state.nozzle)});
+const activeWall=()=>{const k=state.lastWall,c=comp(state.sel);return picking()&&k&&state.walls[k]&&c&&boxEdges(c.id).includes(k)?k:null;};
+const holeSize=()=>clampHole(state.patSize,state.nozzle);
+const patOpts=()=>({size:holeSize(),web:Math.max(2.4,5*state.nozzle)});
 const anyPattern=()=>adv()&&(state.pattern!=='none'||Object.values(state.walls).some(w=>w.pattern!=='none'));
 function compute(){
   const t=wallT(),f=state.floor,h={};
@@ -501,6 +507,8 @@ function renderPlan(){
     const w=state.walls[k], solid=w.pattern==='none';
     L2(k,{stroke:solid?'var(--ink)':'var(--accent)','stroke-width':5*px,opacity:solid?.55:.8,'stroke-dasharray':solid?`${2*px} ${2*px}`:null,'stroke-linecap':'butt'});
   });
+  const aw=activeWall();
+  if(aw){const g=seg(aw);svg.appendChild(el('line',{x1:g.x1,y1:g.y1,x2:g.x2,y2:g.y2,stroke:'var(--ink)','stroke-width':9*px,opacity:.35,'stroke-linecap':'round','pointer-events':'none'}));}
   if(picking()){
     const id=state.sel;
     boxEdges(id).forEach(k=>{
@@ -561,7 +569,8 @@ function initPlan(){
   const brushOn=k=>{const w=state.walls[k],b=state.wallBrush;return !!w&&w.pattern===b.pattern&&w.bottom===b.bottom;};
   const setWall=(k,on)=>{
     if(brushOn(k)===on) return;
-    if(on) state.walls[k]={pattern:state.wallBrush.pattern,bottom:state.wallBrush.bottom}; else delete state.walls[k];
+    if(on){state.walls[k]={pattern:state.wallBrush.pattern,bottom:state.wallBrush.bottom}; state.lastWall=k;}
+    else{delete state.walls[k]; if(state.lastWall===k) state.lastWall=null;}
     state.tpl=-1; renderEditor(); changed({chips:true});
   };
   const setCut=(k,on)=>{
@@ -689,10 +698,12 @@ function renderEditor(){
   $('wallPick').hidden=!pick;
   if(pick){
     const br=state.wallBrush, name=c.name||'this box';
+    const aw=activeWall(); if(aw) br.bottom=state.walls[aw].bottom;
     $('wBottom').value=br.bottom; $('wBottomOut').textContent=br.bottom+' mm';
     $('wallHelp').textContent=`Tap a wall of “${name}” on the plan to give it ${PATTERNS[br.pattern].label.toLowerCase()} holes starting ${br.bottom} mm above the floor. Drag along walls to do several. Tap a wall again with the same settings to set it back to the project pattern.`;
     const n=wallsOf(c.id).length;
     let msg=n?`${n} wall${n>1?'s':''} of this box ${n>1?'have their':'has its'} own pattern.`:'No walls picked yet.';
+    if(activeWall()) msg+=' The slider moves the holes on the wall you tapped last (outlined on the plan).';
     if(br.pattern!=='none'){
       // walls too low for the chosen start get their holes lowered automatically
       const fb=fitBottom(br.pattern,1000,state.floor,Math.max(c.h,state.floor+2),br.bottom,patOpts());
@@ -708,11 +719,10 @@ function fillPatternSelect(sel,val){
 }
 function renderPattern(){
   fillPatternSelect($('pat'),state.pattern);
-  const sz=$('patSize'); sz.innerHTML='';
-  [['s','Small'],['m','Medium'],['l','Large']].forEach(([k,l])=>{
-    const b=document.createElement('button'); b.type='button'; b.textContent=`${l} ${PATTERN_SIZES[k]} mm`; b.setAttribute('aria-pressed',state.patSize===k);
-    b.addEventListener('click',()=>{state.patSize=k;renderPattern();changed({});}); sz.appendChild(b);
-  });
+  const lim=holeLimits(state.nozzle), sz=$('patSize'), hs=holeSize();
+  sz.min=lim.min; sz.max=lim.max; sz.value=hs;
+  $('patSizeOut').textContent=`${fmt(hs)} mm · ${fmt(hs/Math.sqrt(3))} mm bridge`;
+  $('patSizeMin').textContent=`Smaller ${fmt(lim.min)}`; $('patSizeMax').textContent=`Bigger ${fmt(lim.max)}`;
   $('patSizeField').hidden=!anyPattern();
   const nW=Object.keys(state.walls).length;
   $('patHelp').textContent='Holes go through the walls, starting 5 mm above the floor and stopping 4 mm below the rim. Walls along cuts and next to connectors stay solid.'
@@ -745,7 +755,7 @@ function seg(id,opts,cur,pick){
   const box=$(id); box.innerHTML='';
   opts.forEach(([val,label])=>{
     const b=document.createElement('button'); b.type='button'; b.textContent=label; b.setAttribute('aria-pressed',val===cur);
-    b.addEventListener('click',()=>{pick(val);renderPrinter();renderVersion();renderDims();changed({});}); box.appendChild(b);
+    b.addEventListener('click',()=>{pick(val);renderPrinter();renderVersion();renderDims();renderPattern();changed({});}); box.appendChild(b);
   });
 }
 function renderPrinter(){
@@ -826,7 +836,7 @@ function renderStats(){
     `<b>${layer} mm layers</b> with a ${state.nozzle} mm nozzle. Walls are ${fmt(wallT())} mm, which is ${state.lines} lines, so set at least ${state.lines} perimeters and the walls print solid.`,
     `Tallest wall is ${fmt(model.maxH)} mm. Time and filament are estimates; your slicer has the real numbers.`,
     n>1&&state.joints?`<b>Assembly:</b> stand the part with the T-shaped tabs on the desk and lower the next part onto it from above, so the tabs slide into the slots. If it binds, choose a looser connector fit, or check for elephant's foot on the first layer.`:null,
-    anyPattern()?`<b>Wall holes</b> have a flat top that prints as a ${fmt(PATTERN_SIZES[state.patSize]/Math.sqrt(3))} mm bridge, so no supports are needed. Bars between holes are ${fmt(patOpts().web)} mm.`:null,
+    anyPattern()?`<b>Wall holes</b> have a flat top that prints as a ${fmt(holeSize()/Math.sqrt(3))} mm bridge, so no supports are needed. Hole sizes are kept between ${fmt(holeLimits(state.nozzle).min)} and ${fmt(holeLimits(state.nozzle).max)} mm so they print cleanly with a ${state.nozzle} mm nozzle. Bars between holes are ${fmt(patOpts().web)} mm.`:null,
     endNotes().length?`<b>Tabs and pockets for later parts:</b> ${endNotes().map(esc).join('; ')}. To make a part that fits, give the facing wall the same pocket length and the opposite connector.`:null,
     n>1?`Each part has its own Download button, so you can print one now and the rest later. The size numbers include the connector tabs.`:`The zip holds one STL file and a text file with these settings.`
   ].filter(Boolean).map(s=>`<li>${s}</li>`).join('');
@@ -859,12 +869,13 @@ function normCuts(s){
     const used=Object.keys(s.cuts).length||Object.keys(s.ends).length||(s.pattern&&s.pattern!=='none')||Object.keys(s.walls||{}).length||(s.comps||[]).some(c=>c.pattern&&c.pattern!=='inherit');
     s.version=used?'advanced':'simple';
   }
-  if(!PATTERNS[s.pattern]) s.pattern='none'; if(!PATTERN_SIZES[s.patSize]) s.patSize='m';
+  if(!PATTERNS[s.pattern]) s.pattern='none'; if(typeof s.patSize==='string') s.patSize=PATTERN_SIZES[s.patSize]||9; // older saves used small / medium / large
+  if(!(+s.patSize>0)) s.patSize=9; s.patSize=+s.patSize;
   const walls=s.walls&&typeof s.walls==='object'?s.walls:{}; s.walls={};
   Object.keys(walls).forEach(k=>{const w=walls[k];if(w&&PATTERNS[w.pattern]&&okKey(k,false))s.walls[k]={pattern:w.pattern,bottom:Math.min(80,Math.max(2,Math.round(+w.bottom||5)))};});
   if(!s.wallBrush||!PATTERNS[s.wallBrush.pattern]) s.wallBrush={pattern:'hex',bottom:5};
   s.wallBrush.bottom=Math.min(80,Math.max(2,Math.round(+s.wallBrush.bottom||5)));
-  s.wallPick=!!s.wallPick;
+  s.wallPick=!!s.wallPick; if(typeof s.lastWall!=='string'||!s.walls[s.lastWall]) s.lastWall=null;
   // earlier "this box only" patterns become wall choices on that box's walls
   (s.comps||[]).forEach(c=>{
     if(c.pattern&&c.pattern!=='inherit'&&PATTERNS[c.pattern]){
@@ -911,11 +922,22 @@ function wire(){
   $('go').addEventListener('click',()=>download());
   const setProject=v=>{state.pattern=v;renderPattern();renderEditor();renderBrushes();changed({chips:true});};
   $('pat').addEventListener('change',e=>setProject(e.target.value));
+  // live label while dragging, rebuild the model when the slider is let go
+  $('patSize').addEventListener('input',e=>{const v=clampHole(+e.target.value,state.nozzle);$('patSizeOut').textContent=`${fmt(v)} mm · ${fmt(v/Math.sqrt(3))} mm bridge`;});
+  $('patSize').addEventListener('change',e=>{state.patSize=clampHole(+e.target.value,state.nozzle);renderPattern();renderEditor();changed({});});
   $('cPatProj').addEventListener('click',()=>{state.wallPick=false;renderEditor();renderPlan();save();});
   $('cPatProjSel').addEventListener('change',e=>{state.wallPick=false;setProject(e.target.value);});
   $('cPatOwn').addEventListener('click',()=>{state.wallPick=true;renderEditor();renderPlan();save();});
   $('cPatOwnSel').addEventListener('change',e=>{state.wallBrush.pattern=e.target.value;state.wallPick=true;renderEditor();renderPlan();save();});
-  $('wBottom').addEventListener('input',e=>{state.wallBrush.bottom=+e.target.value;renderEditor();save();});
+  let wallFrame=0;
+  $('wBottom').addEventListener('input',e=>{
+    const v=+e.target.value; state.wallBrush.bottom=v; $('wBottomOut').textContent=v+' mm';
+    const k=activeWall();
+    if(!k){renderEditor();save();return;}
+    state.walls[k].bottom=v; state.tpl=-1;
+    if(!wallFrame) wallFrame=requestAnimationFrame(()=>{wallFrame=0;compute();update3D();renderStats();});
+  });
+  $('wBottom').addEventListener('change',()=>{if(activeWall()){renderEditor();changed({chips:true});}});
   $('wallClear').addEventListener('click',()=>{const c=comp(state.sel);if(!c)return;wallsOf(c.id).forEach(k=>delete state.walls[k]);state.tpl=-1;renderEditor();changed({chips:true});});
   $('clearSplit').addEventListener('click',()=>{state.cuts={};state.ends={};state.tpl=-1;changed({chips:true});});
   const retheme=()=>update3D();
@@ -935,7 +957,7 @@ function notesText(){
     `Nozzle: ${state.nozzle} mm, layer height ${fmt(state.nozzle/2)} mm`,
     `Walls: ${fmt(wallT())} mm (${state.lines} lines). Use at least ${state.lines} perimeters.`,
     `Floor: ${state.floor} mm`,
-    ...(anyPattern()?[`Wall pattern: ${PATTERNS[state.pattern].label.toLowerCase()} for the project`+(Object.keys(state.walls).length?`, ${Object.keys(state.walls).length} wall(s) set individually`:'')+`; holes ${PATTERN_SIZES[state.patSize]} mm across the flats`]:[]),
+    ...(anyPattern()?[`Wall pattern: ${PATTERNS[state.pattern].label.toLowerCase()} for the project`+(Object.keys(state.walls).length?`, ${Object.keys(state.walls).length} wall(s) set individually`:'')+`; holes ${fmt(holeSize())} mm across the flats (${fmt(holeSize()/Math.sqrt(3))} mm bridge)`]:[]),
     `Material: ${state.mat}, about ${Math.round(model.vol/1000*DENSITY[state.mat])} g`,
     'Supports: none. Brim: none. Print upright as exported.',
     ...(n>1&&state.joints?['Assembly: stand the part with the T-shaped tabs on the desk and lower the next part onto it from above.']:[]),

@@ -22,4 +22,4 @@ check({ cols: [40, 40, 40], rows: [40, 40, 40], cells: [[1, 1, 1], [1, 2, 1], [1
 console.log(JSON.stringify(g.splitPlan([60, 78, 50], [78, 36], 1.35, 175, 175)));
 console.log(JSON.stringify(g.splitPlan([60, 78, 50], [78, 36], 1.35, 215, 215)));
 console.log(JSON.stringify(g.splitPlan([260], [78], 1.35, 215, 215)));
-fs.writeFileSync('/tmp/t.zip', g.zipStore([{ name: 'organizer.stl', data: g.stlBinary(t1) }, { name: 'print-notes.txt', data: new TextEncoder().encode('hi') }]));
+fs.writeFileSync('test-output.zip', g.zipStore([{ name: 'organizer.stl', data: g.stlBinary(t1) }, { name: 'print-notes.txt', data: new TextEncoder().encode('hi') }]));

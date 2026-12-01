@@ -18,8 +18,8 @@
 
 ## What it does
 
-- **Draw your organizer.** Paint boxes on a grid and set how tall each one is.
-- **Size it to your stuff.** Type in the inside size of each pocket in millimetres.
+- **Build your organizer.** Add boxes in columns, move them around, and set how tall and long each one is.
+- **Size it to your stuff.** Tap any number on the plan and type the inside size in millimetres.
 - **Download and print.** You get an STL file that prints upright on any FDM printer, with no supports.
 
 Too big for your printer? DeskForge tells you, and you can cut it into parts that slide together (Advanced).
@@ -40,7 +40,7 @@ Pick a version at the top of the app.
 
 | | Simple | Advanced |
 | --- | :---: | :---: |
-| Draw boxes, set sizes, download | ✓ | ✓ |
+| Add, move and remove boxes, set sizes, download | ✓ | ✓ |
 | Split into parts that slide together | | ✓ |
 | Tabs and pockets to add parts later | | ✓ |
 | Hexagon hole patterns on the walls | | ✓ |
@@ -48,10 +48,17 @@ Pick a version at the top of the app.
 ## How to use it
 
 1. Choose **Simple** or **Advanced**, then a starting layout.
-2. Pick a box from the list and paint it on the plan.
-3. Change the box's name and wall height.
-4. Set the sizes and choose your printer.
+2. Change the design on the plan:
+   - **Tap a number to change it.** The bold number is a box's wall height, ↕ is its length (back to front), and the numbers above the columns are the column widths.
+   - **+ Add compartment:** tap a **+** on the plan to put a new box there: between two boxes, at either end of a column, or as a new column on the right.
+   - **✥ Move compartment:** drag a box and let go where you want it. It snaps into an empty space, between two boxes, onto the end of a column or into a new column.
+   - **− Remove compartment:** tap a box to remove it. Its place is left empty, so nothing else moves.
+   - **Columns − / +** removes the last column or adds one on the right.
+3. Tap a box to select it and change its name, height, length or column width in the editor below the plan.
+4. Choose your printer.
 5. Press **Download**. You get a zip with the STL file and a page of print settings.
+
+Every box is its own compartment, so neighbouring boxes always have a wall between them.
 
 **Moving around the 3D view:** drag to rotate, scroll or pinch to zoom in on the spot under your cursor or fingers, and right-drag, Shift-drag or drag with two fingers to move the view. Double-click or press **Reset view** to see the whole model again.
 
@@ -59,7 +66,7 @@ Pick a version at the top of the app.
 
 Use this to print a big organizer in pieces, or to wrap around a desk corner.
 
-- **Cut:** tap the lines between squares where you want to split. Parts get T-shaped connectors and slide together from above.
+- **Cut:** tap or drag along the walls between boxes where you want to split. Parts get T-shaped connectors and slide together from above.
 - **Add tab / Add pocket:** put a connector on an outside wall now, so a part you design later can clip on.
 - In the 3D view, **Apart** puts every part on its own plate, so you can see that each one fits your printer.
 - Each part has its own **Download** button, so you can print one now and the rest later.
@@ -67,7 +74,7 @@ Use this to print a big organizer in pieces, or to wrap around a desk corner.
 ### Hexagon walls (Advanced)
 
 - **Whole project:** turn on hexagons in the **Wall pattern** step and use the slider to make the holes bigger or smaller. The slider keeps the holes in a size range your printer can handle.
-- **Single walls:** open the **Wall patterns** tab, select a box, choose **This box only**, then tap the walls you want. Drag the **Holes start above the floor** slider to move the holes on the last wall you tapped, and the 3D view updates as you drag.
+- **Single walls:** open the **Wall patterns** tab, tap a box on the plan, choose **This box only**, then tap the walls you want. Drag the **Holes start above the floor** slider to move the holes on the last wall you tapped, and the 3D view updates as you drag.
 
 ## Print settings
 

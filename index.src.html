@@ -49,8 +49,9 @@ p{margin:0}
 .bigWarn small{font:400 11.5px/1.2 var(--body);color:var(--muted)}
 .bigWarn:hover{border-color:var(--ink);border-left-color:var(--bad)}
 .viewseg button{padding:7px 10px;min-height:32px}
+.resetView{position:absolute;right:10px;bottom:10px;z-index:2;background:var(--panel);min-height:32px;padding:7px 10px;font-size:12.5px}
 .stage .hint{position:absolute;right:10px;top:8px;font:400 10px/1 var(--mono);color:var(--muted);pointer-events:none}
-.pill{position:absolute;left:10px;bottom:10px;right:10px;width:fit-content;max-width:calc(100% - 20px);
+.pill{position:absolute;left:10px;bottom:10px;right:10px;width:fit-content;max-width:calc(100% - 128px);
   font:500 12.5px/1.3 var(--body);padding:6px 10px 6px 8px;border-radius:3px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--ok)}
 .pill.warn{border-left-color:var(--warn)} .pill.bad{border-left-color:var(--bad)}
 .pill b{font-weight:600}
@@ -120,6 +121,7 @@ select{appearance:none;-webkit-appearance:none;padding-right:34px;cursor:pointer
   background-position:calc(100% - 17px) 52%,calc(100% - 12px) 52%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
 select:disabled{opacity:.5;cursor:not-allowed}
 .versionRow{display:flex;flex-direction:column;gap:6px}
+.wallTools{display:flex;flex-direction:column;gap:10px;border-top:1px dashed var(--line);padding-top:12px}
 .wallPick{display:flex;flex-direction:column;gap:8px;border-left:3px solid var(--accent);padding:4px 0 4px 12px;margin-top:4px}
 .wallPick .btn{align-self:flex-start}
 .notes{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px;display:flex;flex-direction:column;gap:4px}
@@ -159,7 +161,8 @@ select:disabled{opacity:.5;cursor:not-allowed}
         <button class="bigWarn" id="bigWarn" type="button" hidden><span>Object bigger than plate</span><small id="bigWarnHint"></small></button>
         <div class="seg viewseg" id="viewSeg" hidden></div>
       </div>
-      <div class="hint" id="hint">drag to rotate · pinch or scroll to zoom</div>
+      <div class="hint" id="hint">drag to rotate · right-drag or two fingers to move · scroll or pinch to zoom</div>
+      <button class="btn resetView" id="resetView" type="button">Reset view</button>
       <div class="pill" id="fit" role="status"></div>
     </section>
     <dl class="stats">
@@ -203,7 +206,10 @@ select:disabled{opacity:.5;cursor:not-allowed}
           <label class="lab" for="cH">Wall height</label><output id="cHout" for="cH"></output>
           <input type="range" id="cH" min="10" max="150" step="5" style="grid-column:1/-1">
         </div>
-        <div class="field" id="cPatField" style="grid-column:1/-1"><span class="lab">Wall pattern for this box</span>
+      </div>
+      <div id="wallTools" class="wallTools" hidden>
+        <p class="help" id="wallNoBox" hidden>Choose a box above to set the pattern on its walls.</p>
+        <div class="field" id="cPatField"><span class="lab">Wall pattern for this box</span>
           <div class="patRows" role="radiogroup" aria-label="Wall pattern for this box">
             <div class="patRow"><button class="opt" id="cPatProj" type="button">Project</button>
               <select id="cPatProjSel" aria-label="Pattern for the whole project"></select></div>
@@ -213,14 +219,14 @@ select:disabled{opacity:.5;cursor:not-allowed}
           <div class="wallPick" id="wallPick" hidden>
             <div class="hrow">
               <label class="lab" for="wBottom">Holes start above the floor</label><output id="wBottomOut" for="wBottom"></output>
-              <input type="range" id="wBottom" min="2" max="80" step="1" style="grid-column:1/-1">
+              <input type="range" id="wBottom" min="2" max="80" step="1">
             </div>
             <p class="help" id="wallHelp"></p>
             <p class="msg" id="wallStatus" role="status"></p>
             <button class="btn" id="wallClear" type="button">Set this box's walls back to the project pattern</button>
           </div>
         </div>
-      </div>
+            </div>
       <div class="splitFoot" id="splitFoot">
         <p class="msg" id="splitStatus" role="status"></p>
         <button class="btn" id="clearSplit" type="button">Remove all cuts and connectors</button>
@@ -329,7 +335,8 @@ const adv=()=>state.version==='advanced';
 const isSplit=()=>adv()&&state.mode==='cut';
 // Simple version: no cuts, no outside connectors, no wall patterns (they stay saved for Advanced)
 const boxPattern=c=>adv()?state.pattern:'none';
-const picking=()=>adv()&&state.wallPick&&!isSplit()&&!!comp(state.sel);
+const isWalls=()=>adv()&&state.mode==='walls';
+const picking=()=>isWalls()&&state.wallPick&&!!comp(state.sel);
 // walls of a box that face another box, empty space or the outside
 function boxEdges(id){
   const out=[],nr=state.rows.length,nc=state.cols.length,at=(r,c)=>r>=0&&r<nr&&c>=0&&c<nc?state.cells[r][c]:0;
@@ -362,7 +369,9 @@ const assembledD=()=>model.plan?model.plan.D:totalD();
 
 /* ---------- 3D ---------- */
 let gl=null;
-const orbit={theta:-0.55,phi:0.98,zoom:1,R:150,target:[0,0,0]};
+const orbit={theta:-0.55,phi:0.98,zoom:1,R:150,target:[0,0,0],pan:[0,0,0]};
+const ZOOM_MIN=.12, ZOOM_MAX=3;
+function resetView(){orbit.theta=-0.55;orbit.phi=0.98;orbit.zoom=1;orbit.pan=[0,0,0];draw();}
 function init3D(){
   if(!window.THREE) throw new Error('no three');
   const canvas=$('view');
@@ -375,76 +384,132 @@ function init3D(){
   const parts=new THREE.Group(), bed=new THREE.Group(); root.add(bed,parts);
   const mat=new THREE.MeshStandardMaterial({roughness:.75,metalness:0,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
   const lineMat=new THREE.LineBasicMaterial();
-  gl={renderer,scene,cam,parts,bed,mat,lineMat,canvas,extraMats:[]};
+  gl={renderer,scene,cam,parts,bed,mat,lineMat,canvas,extraMats:[],extraTex:[]};
   const size=()=>{const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw();};
   new ResizeObserver(size).observe(canvas.parentElement); size();
-  // orbit
-  const pts=new Map(); let pinch=0;
-  canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);pinch=0;$('hint').hidden=true;});
+  // Camera: one finger or left-drag rotates; right-drag, Shift-drag or two fingers move the view;
+  // scroll or pinch zooms toward the point under the cursor or between the fingers.
+  const ray=new THREE.Raycaster(), ground=new THREE.Plane(new THREE.Vector3(0,1,0),0), ndc=new THREE.Vector2();
+  // the point under the cursor: the model's surface if it is there, otherwise the plate, never further than the view's depth
+  const groundAt=(x,y)=>{const r=canvas.getBoundingClientRect(); ndc.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);
+    ray.setFromCamera(ndc,cam); const d=viewDist();
+    const hits=ray.intersectObjects(parts.children,true).filter(h=>h.object.isMesh);
+    if(hits.length) return hits[0].point.clone();
+    const h=new THREE.Vector3();
+    if(ray.ray.intersectPlane(ground,h)&&h.distanceTo(cam.position)<d*1.2) return h;
+    return ray.ray.at(d,new THREE.Vector3());};
+  const zoomAt=(f,x,y)=>{
+    const old=orbit.zoom, nz=Math.min(ZOOM_MAX,Math.max(ZOOM_MIN,old*f)); if(nz===old) return;
+    const p=groundAt(x,y);
+    if(p){ // scale the camera about the point under the cursor, so that point stays put
+      const t=viewTarget(), k=1-nz/old;
+      orbit.pan[0]+=(p.x-t[0])*k; orbit.pan[1]+=(p.y-t[1])*k; orbit.pan[2]+=(p.z-t[2])*k;
+    }
+    orbit.zoom=nz;
+  };
+  const panBy=(dx,dy)=>{
+    const h=canvas.clientHeight||1, u=2*viewDist()*Math.tan(cam.fov*Math.PI/360)/h;
+    const right=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0), up=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
+    const m=right.multiplyScalar(-dx*u).add(up.multiplyScalar(dy*u));
+    orbit.pan[0]+=m.x; orbit.pan[1]+=m.y; orbit.pan[2]+=m.z;
+  };
+  const pts=new Map(); let pinch=0, mid=null, panning=false;
+  canvas.addEventListener('contextmenu',e=>e.preventDefault());
+  canvas.addEventListener('pointerdown',e=>{
+    canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId,[e.clientX,e.clientY]); pinch=0; mid=null;
+    panning=e.button===2||e.button===1||e.shiftKey||e.ctrlKey||e.metaKey; $('hint').hidden=true;
+  });
   canvas.addEventListener('pointermove',e=>{
     const p=pts.get(e.pointerId); if(!p) return;
-    if(pts.size===1){
-      orbit.theta-=(e.clientX-p[0])*0.008;
-      orbit.phi=Math.min(1.52,Math.max(0.08,orbit.phi-(e.clientY-p[1])*0.008));
-    }
+    const dx=e.clientX-p[0], dy=e.clientY-p[1];
     pts.set(e.pointerId,[e.clientX,e.clientY]);
-    if(pts.size===2){
-      const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
-      if(pinch) orbit.zoom=Math.min(3,Math.max(.4,orbit.zoom*pinch/d));
-      pinch=d;
+    if(pts.size===1){
+      if(panning) panBy(dx,dy);
+      else{orbit.theta-=dx*0.008; orbit.phi=Math.min(1.52,Math.max(0.08,orbit.phi-dy*0.008));}
+    }else if(pts.size===2){
+      const [a,b]=[...pts.values()], d=Math.hypot(a[0]-b[0],a[1]-b[1]), m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+      if(mid) panBy(m[0]-mid[0],m[1]-mid[1]);
+      if(pinch) zoomAt(pinch/d,m[0],m[1]);
+      pinch=d; mid=m;
     }
     draw();
   });
-  const up=e=>{pts.delete(e.pointerId);pinch=0;};
+  const up=e=>{pts.delete(e.pointerId);pinch=0;mid=null;if(!pts.size)panning=false;};
   canvas.addEventListener('pointerup',up); canvas.addEventListener('pointercancel',up);
-  canvas.addEventListener('wheel',e=>{e.preventDefault();orbit.zoom=Math.min(3,Math.max(.4,orbit.zoom*Math.exp(e.deltaY*0.0012)));draw();},{passive:false});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(e.deltaY*0.0012),e.clientX,e.clientY);draw();},{passive:false});
+  canvas.addEventListener('dblclick',resetView);
 }
 function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||'#888';}
+function plateLabel(text){
+  const c=document.createElement('canvas'); c.width=128; c.height=128;
+  const x=c.getContext('2d'); x.fillStyle=cssVar('--ink'); x.fillRect(0,0,128,128);
+  x.fillStyle=cssVar('--panel'); x.font='700 84px "Saira Condensed",Arial,sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(text,64,70);
+  const tex=new THREE.CanvasTexture(c); gl.extraTex.push(tex);
+  const m=new THREE.MeshBasicMaterial({map:tex}); gl.extraMats.push(m);
+  return new THREE.Mesh(new THREE.PlaneGeometry(14,14),m);
+}
+function addPlate(cx,cy,ok,label){
+  const {bed}=gl,bw=state.bw,bd=state.bd;
+  const pm=new THREE.MeshBasicMaterial({color:new THREE.Color(cssVar('--plate')).lerp(new THREE.Color(cssVar('--bad')),ok?0:.35)}); gl.extraMats.push(pm);
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(bw,bd),pm); plate.position.set(cx,cy,-0.6); bed.add(plate);
+  const v=[];
+  for(let x=0;x<=bw+.01;x+=20) v.push(cx-bw/2+x,cy-bd/2,-.4,cx-bw/2+x,cy+bd/2,-.4);
+  for(let y=0;y<=bd+.01;y+=20) v.push(cx-bw/2,cy-bd/2+y,-.4,cx+bw/2,cy-bd/2+y,-.4);
+  v.push(cx+bw/2,cy-bd/2,-.4,cx+bw/2,cy+bd/2,-.4,cx-bw/2,cy+bd/2,-.4,cx+bw/2,cy+bd/2,-.4);
+  const gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+  const lm=new THREE.LineBasicMaterial({color:cssVar('--line')}); gl.extraMats.push(lm);
+  bed.add(new THREE.LineSegments(gg,lm));
+  if(label){const t=plateLabel(label); t.position.set(cx-bw/2+11,cy-bd/2+11,-.2); bed.add(t);}
+}
 function update3D(){
   if(!gl) return;
   const {parts,bed,mat,lineMat}=gl;
-  [parts,bed].forEach(g=>{while(g.children.length){const c=g.children.pop();c.geometry.dispose();}});
+  [parts,bed].forEach(g=>{g.traverse(o=>{if(o.geometry)o.geometry.dispose();}); while(g.children.length) g.remove(g.children[0]);});
+  gl.extraMats.forEach(m=>m.dispose()); gl.extraMats=[];
+  gl.extraTex.forEach(t=>t.dispose()); gl.extraTex=[];
   const col=new THREE.Color(FILAMENTS[state.fil][1]);
   mat.color.copy(col);
   const lum=col.r*.3+col.g*.59+col.b*.11;
   lineMat.color.copy(col).multiplyScalar(lum<.35?1.9:.55);
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
-  gl.extraMats.forEach(m=>m.dispose()); gl.extraMats=[];
-  const apart=state.view==='apart'&&model.pieces.length>1;
+  const grow=(a,b,c,d)=>{x0=Math.min(x0,a);y0=Math.min(y0,b);x1=Math.max(x1,c);y1=Math.max(y1,d);};
+  const n=model.pieces.length, apart=state.view==='apart'&&n>1, bw=state.bw, bd=state.bd;
+  // Apart: every part sits in the middle of its own plate, plates laid out in a grid
+  const cols=Math.ceil(Math.sqrt(n)), cellW=bw+30, cellD=bd+30;
   model.pieces.forEach((p,i)=>{
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.BufferAttribute(p.tris,3)); g.computeVertexNormals();
     let m2=mat;
     if(i%2){m2=mat.clone();m2.color.copy(col).lerp(new THREE.Color(lum<.35?0xffffff:0x000000),.16);gl.extraMats.push(m2);}
     const m=new THREE.Mesh(g,m2), e=new THREE.LineSegments(new THREE.EdgesGeometry(g,20),lineMat);
-    const px=p.ax+(apart?p.ex:0), py=p.ay+(apart?p.ey:0);
-    m.position.set(px,py,0); e.position.copy(m.position); parts.add(m,e);
-    x0=Math.min(x0,px+p.x0);y0=Math.min(y0,py+p.y0);x1=Math.max(x1,px+p.x1);y1=Math.max(y1,py+p.y1);
+    if(apart){
+      const pcx=(i%cols)*cellW, pcy=-Math.floor(i/cols)*cellD, w=p.x1-p.x0, d=p.y1-p.y0;
+      // turn a part a quarter turn when that is the only way it fits its plate
+      const rot=!(w<=bw-1&&d<=bd-1)&&(d<=bw-1&&w<=bd-1);
+      const grp=new THREE.Group(); grp.position.set(pcx,pcy,0); if(rot) grp.rotation.z=Math.PI/2;
+      m.position.set(-(p.x0+p.x1)/2,-(p.y0+p.y1)/2,0); e.position.copy(m.position);
+      grp.add(m,e); parts.add(grp);
+      addPlate(pcx,pcy,p.fits,String(i+1));
+      grow(pcx-bw/2,pcy-bd/2,pcx+bw/2,pcy+bd/2);
+    }else{
+      parts.add(m,e);
+      grow(p.x0,p.y0,p.x1,p.y1);
+    }
   });
-  if(!model.pieces.length){x0=y0=0;x1=totalW();y1=totalD();}
+  if(!n){x0=y0=0;x1=totalW();y1=totalD();}
   const cx=(x0+x1)/2,cy=(y0+y1)/2,hz=model.maxH||10;
-  // build plate with a 20 mm grid
-  const bw=state.bw,bd=state.bd;
-  const plate=new THREE.Mesh(new THREE.PlaneGeometry(bw,bd),new THREE.MeshBasicMaterial({color:cssVar('--plate')}));
-  plate.position.set(cx,cy,-0.6); bed.add(plate);
-  const v=[];
-  for(let x=0;x<=bw+.01;x+=20) v.push(cx-bw/2+x,cy-bd/2,-.4,cx-bw/2+x,cy+bd/2,-.4);
-  for(let y=0;y<=bd+.01;y+=20) v.push(cx-bw/2,cy-bd/2+y,-.4,cx+bw/2,cy-bd/2+y,-.4);
-  v.push(cx+bw/2,cy-bd/2,-.4,cx+bw/2,cy+bd/2,-.4,cx-bw/2,cy+bd/2,-.4,cx+bw/2,cy+bd/2,-.4);
-  const gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
-  bed.add(new THREE.LineSegments(gg,new THREE.LineBasicMaterial({color:cssVar('--line')})));
+  if(!apart) addPlate(cx,cy,model.ok||!n,null);
   orbit.target=[cx,hz*0.4,-cy];
   orbit.R=Math.hypot(x1-x0,y1-y0,hz)/2;
   draw();
 }
+const viewTarget=()=>[orbit.target[0]+orbit.pan[0],orbit.target[1]+orbit.pan[1],orbit.target[2]+orbit.pan[2]];
+const viewDist=()=>{if(!gl)return 1;const cam=gl.cam,half=cam.fov*Math.PI/360,fit=Math.min(1,cam.aspect*0.9);return orbit.R/Math.sin(half)/fit*1.12*orbit.zoom;};
 function draw(){
   if(!gl) return;
-  const {cam,renderer,scene}=gl,o=orbit;
-  const half=cam.fov*Math.PI/360, fit=Math.min(1,cam.aspect*0.9);
-  const dist=o.R/Math.sin(half)/fit*1.12*o.zoom;
-  const s=Math.sin(o.phi);
-  cam.position.set(o.target[0]+dist*s*Math.sin(o.theta),o.target[1]+dist*Math.cos(o.phi),o.target[2]+dist*s*Math.cos(o.theta));
-  cam.lookAt(o.target[0],o.target[1],o.target[2]);
+  const {cam,renderer,scene}=gl,o=orbit,t=viewTarget(),dist=viewDist(),s=Math.sin(o.phi);
+  cam.position.set(t[0]+dist*s*Math.sin(o.theta),t[1]+dist*Math.cos(o.phi),t[2]+dist*s*Math.cos(o.theta));
+  cam.lookAt(t[0],t[1],t[2]); cam.updateMatrixWorld();
   renderer.render(scene,cam);
 }
 
@@ -590,6 +655,13 @@ function edgeHit(e){
   }
   return best&&best.k;
 }
+function planCell(e){
+  const svg=$('plan'),r=svg.getBoundingClientRect(),g=planGeom;
+  const x=-g.m+(e.clientX-r.left)/r.width*g.vbW, y=-g.top+(e.clientY-r.top)/r.height*g.vbH;
+  const find=(A,v)=>{for(let i=0;i<A.length-1;i++)if(v>=A[i]&&v<A[i+1])return i;return v>=A[A.length-1]&&v<A[A.length-1]+wallT()*2?A.length-2:-1;};
+  const c=find(g.X,x),rr=find(g.Y,y);
+  return c<0||rr<0?null:[rr,c];
+}
 function initPlan(){
   const svg=$('plan'); let painting=false, cutting=null, walling=null;
   const brushOn=k=>{const w=state.walls[k],b=state.wallBrush;return !!w&&w.pattern===b.pattern&&w.bottom===b.bottom;};
@@ -648,7 +720,7 @@ function chip(html,pressed,fn,cls){
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function renderTemplates(){
   const box=$('templates'); box.innerHTML='';
-  TEMPLATES.forEach((T,i)=>box.appendChild(chip(esc(adv()?T.name:T.name.replace(/, \d+ parts$/,'')),state.tpl===i,()=>{Object.assign(state,fromTemplate(i));renderAll();})));
+  TEMPLATES.forEach((T,i)=>box.appendChild(chip(esc(adv()?T.name:T.name.replace(/, \d+ parts$/,'')),state.tpl===i,()=>{Object.assign(state,fromTemplate(i));orbit.pan=[0,0,0];orbit.zoom=1;renderAll();})));
 }
 function renderVersion(){
   const box=$('versionSeg'); box.innerHTML='';
@@ -668,12 +740,12 @@ function renderVersion(){
 }
 function renderMode(){
   const box=$('modeSeg'); box.innerHTML='';
-  [['paint','Paint compartments'],['cut','Split into parts']].forEach(([v,l])=>{
+  [['paint','Paint compartments'],['cut','Split into parts'],['walls','Wall patterns']].forEach(([v,l])=>{
     const b=document.createElement('button'); b.type='button'; b.textContent=l; b.setAttribute('aria-pressed',state.mode===v);
     b.addEventListener('click',()=>{state.mode=v;renderMode();renderBrushes();renderEditor();renderPlan();save();}); box.appendChild(b);
   });
   const split=isSplit();
-  box.hidden=!adv();
+  box.hidden=!adv(); if(!adv()&&state.mode!=='paint') state.mode='paint';
   $('splitTools').hidden=!split;
   const tb=$('toolSeg'); tb.innerHTML='';
   [['cut','Cut'],['tab','Add tab'],['pocket','Add pocket']].forEach(([v,l])=>{
@@ -686,6 +758,7 @@ function renderMode(){
     pocket:'Tap an outside wall to add a pocket, a T-shaped slot. Later you can design a new part with a tab on the facing wall, and it slides into this pocket.'
   };
   $('planHelp').textContent=split?help[state.tool]
+    :isWalls()?'Choose a box, then choose Project or This box only below. With This box only, tap that box’s walls on the plan to give them their own pattern.'
     :'Choose a compartment, then tap or drag across the plan. Squares that touch and share a compartment join into one pocket.';
   const P=model.plan, st=$('splitStatus'), msgs=[];
   if(split&&P){
@@ -704,8 +777,8 @@ function renderMode(){
 function renderBrushes(){
   const box=$('brushes'); box.innerHTML=''; box.hidden=isSplit();
   state.comps.forEach(c=>box.appendChild(chip(`<span class="sw" style="background:${COMP_COLORS[c.k%8]}"></span>${esc(c.name||'Unnamed')}<small>${fmt(c.h)}${boxPattern(c)!=='none'?' · '+PATTERNS[boxPattern(c)].label.toLowerCase():''}${adv()&&wallsOf(c.id).length?` · ${wallsOf(c.id).length} wall${wallsOf(c.id).length>1?'s':''}`:''}</small>`,state.sel===c.id,()=>{state.sel=c.id;renderBrushes();renderEditor();renderPlan();})));
-  box.appendChild(chip('<span class="sw none"></span>Empty space',state.sel===0,()=>{state.sel=0;renderBrushes();renderEditor();renderPlan();}));
-  if(state.comps.length<8) box.appendChild(chip('+ Add compartment',null,()=>{
+  if(!isWalls()) box.appendChild(chip('<span class="sw none"></span>Empty space',state.sel===0,()=>{state.sel=0;renderBrushes();renderEditor();renderPlan();}));
+  if(state.comps.length<8&&!isWalls()) box.appendChild(chip('+ Add compartment',null,()=>{
     const cur=comp(state.sel),id=Math.max(0,...state.comps.map(c=>c.id))+1;
     let k=0; while(state.comps.some(c=>c.k===k)) k++;
     state.comps.push({id,name:'Pocket '+id,h:cur?cur.h:40,k,pattern:'inherit'}); state.sel=id;
@@ -713,10 +786,12 @@ function renderBrushes(){
   },'add'));
 }
 function renderEditor(){
-  const c=comp(state.sel); $('editor').hidden=!c||isSplit(); if(!c) return;
+  const c=comp(state.sel), w=isWalls();
+  $('editor').hidden=!c||isSplit()||w;
+  $('wallTools').hidden=!w; $('wallNoBox').hidden=!(w&&!c); $('cPatField').hidden=!c;
+  if(!c) return;
   $('cName').value=c.name; $('cH').value=c.h; $('cHout').textContent=fmt(c.h)+' mm';
   $('cDel').disabled=state.comps.length<2;
-  $('cPatField').hidden=!adv();
   const pick=!!state.wallPick;
   $('cPatProj').setAttribute('aria-pressed',!pick); $('cPatOwn').setAttribute('aria-pressed',pick);
   fillPatternSelect($('cPatProjSel'),state.pattern);
@@ -853,7 +928,7 @@ function renderStats(){
   else if(n>1){
     const how=state.joints?'that slide together':'to glue together';
     if(model.plan.missing){pill.classList.add('warn');pill.innerHTML=`<b>${n} parts.</b> ${model.plan.missing} cut${model.plan.missing>1?'s are':' is'} next to pockets too small for a connector; glue ${model.plan.missing>1?'those':'that one'}.`;}
-    else pill.innerHTML=`<b>${n} parts ${how}.</b> Each fits a ${bed} plate.`;
+    else pill.innerHTML=`<b>${n} parts ${how}.</b> Each fits its own ${bed} plate.`;
   }
   else pill.innerHTML=`<b>Fits</b> a ${bed} plate in one piece.`;
   $('go').disabled=!n||!model.ok;
@@ -917,7 +992,7 @@ function normCuts(s){
     }
     c.pattern='inherit'; delete c.own;
   });
-  if(s.mode!=='cut') s.mode='paint'; if(s.view!=='together') s.view='apart';
+  if(s.mode!=='cut'&&s.mode!=='walls') s.mode='paint'; if(s.view!=='together') s.view='apart';
   if(typeof s.joints!=='boolean') s.joints=true; if(![0.1,0.2,0.3].includes(s.clear)) s.clear=0.2;
   return s;
 }
@@ -952,6 +1027,7 @@ function wire(){
   const bedIn=(id,key)=>$(id).addEventListener('change',e=>{state[key]=Math.min(1000,Math.max(80,Math.round(parseFloat(e.target.value)||state[key])));e.target.value=state[key];changed({});});
   bedIn('bedW','bw'); bedIn('bedD','bd');
   $('go').addEventListener('click',()=>download());
+  $('resetView').addEventListener('click',resetView);
   const setProject=v=>{state.pattern=v;renderPattern();renderEditor();renderBrushes();changed({chips:true});};
   $('pat').addEventListener('change',e=>setProject(e.target.value));
   // live label while dragging, rebuild the model when the slider is let go

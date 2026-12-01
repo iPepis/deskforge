@@ -53,18 +53,21 @@ Pick a version at the top of the app.
 4. Set the sizes and choose your printer.
 5. Press **Download**. You get a zip with the STL file and a page of print settings.
 
+**Moving around the 3D view:** drag to rotate, scroll or pinch to zoom in on the spot under your cursor or fingers, and right-drag, Shift-drag or drag with two fingers to move the view. Double-click or press **Reset view** to see the whole model again.
+
 ### Split into parts (Advanced)
 
 Use this to print a big organizer in pieces, or to wrap around a desk corner.
 
 - **Cut:** tap the lines between squares where you want to split. Parts get T-shaped connectors and slide together from above.
 - **Add tab / Add pocket:** put a connector on an outside wall now, so a part you design later can clip on.
+- In the 3D view, **Apart** puts every part on its own plate, so you can see that each one fits your printer.
 - Each part has its own **Download** button, so you can print one now and the rest later.
 
 ### Hexagon walls (Advanced)
 
 - **Whole project:** turn on hexagons in the **Wall pattern** step and use the slider to make the holes bigger or smaller. The slider keeps the holes in a size range your printer can handle.
-- **Single walls:** select a box, choose **This box only**, then tap the walls you want. Drag the **Holes start above the floor** slider to move the holes on the last wall you tapped, and the 3D view updates as you drag.
+- **Single walls:** open the **Wall patterns** tab, select a box, choose **This box only**, then tap the walls you want. Drag the **Holes start above the floor** slider to move the holes on the last wall you tapped, and the 3D view updates as you drag.
 
 ## Print settings
 
